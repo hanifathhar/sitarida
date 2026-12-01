@@ -25,6 +25,7 @@ import {
   RotateCcw,
   Lock,
   ShieldAlert,
+  ShieldOff,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
 
@@ -251,7 +252,7 @@ function ValidasiSpjContent({
 
   const handleAction = async (
     target: string | string[],
-    action: "DISETUJUI" | "DITOLAK" | "BATAL_VALIDASI" | "BYPASS_CAIR",
+    action: "DISETUJUI" | "DITOLAK" | "BATAL_VALIDASI" | "BYPASS_CAIR" | "BATAL_CAIR",
     catatan?: string
   ) => {
     const ids = Array.isArray(target) ? target : [target];
@@ -282,11 +283,13 @@ function ValidasiSpjContent({
         text:
           action === "BYPASS_CAIR"
             ? `Bypass Pencairan berhasil: ${ids.length} Kuitansi diset Cair = 1 & DISETUJUI pada database lokal.`
-            : action === "DISETUJUI"
-              ? `${ids.length} Kuitansi SPJ berhasil divalidasi / disetujui.`
-              : action === "DITOLAK"
-                ? `${ids.length} Kuitansi SPJ telah ditolak / dikembalikan.`
-                : `Validasi ${ids.length} kuitansi SPJ berhasil dibatalkan.`,
+            : action === "BATAL_CAIR"
+              ? `Pembatalan Cair berhasil: ${ids.length} Kuitansi dikembalikan ke status DIAJUKAN & Cair = 0.`
+              : action === "DISETUJUI"
+                ? `${ids.length} Kuitansi SPJ berhasil divalidasi / disetujui.`
+                : action === "DITOLAK"
+                  ? `${ids.length} Kuitansi SPJ telah ditolak / dikembalikan.`
+                  : `Validasi ${ids.length} kuitansi SPJ berhasil dibatalkan.`,
       });
 
       if (showRejectModal) {
@@ -714,20 +717,45 @@ function ValidasiSpjContent({
             </button>
 
             {isSuperadmin && (
-              <button
-                type="button"
-                disabled={bulkProcessing}
-                onClick={() => {
-                  setBypassTargetIds(selectedIds);
-                  setBypassCatatan("");
-                  setShowBypassModal(true);
-                }}
-                title="Bypass Pencairan (Khusus Superadmin): Set Cair = 1 & DISETUJUI di database lokal"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Bypass Cair ({selectedIds.length})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={bulkProcessing}
+                  onClick={() => {
+                    setBypassTargetIds(selectedIds);
+                    setBypassCatatan("");
+                    setShowBypassModal(true);
+                  }}
+                  title="Bypass Pencairan (Khusus Superadmin): Set Cair = 1 & DISETUJUI di database lokal"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Bypass Cair ({selectedIds.length})</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    bulkProcessing ||
+                    dataList.some(
+                      (d) => selectedIds.includes(d.id) && d.status === "DIBUKUKAN"
+                    )
+                  }
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Batalkan status Cair untuk ${selectedIds.length} kuitansi terpilih dan kembalikan ke status DIAJUKAN?`
+                      )
+                    ) {
+                      handleAction(selectedIds, "BATAL_CAIR");
+                    }
+                  }}
+                  title="Pembatalan Cair (Khusus Superadmin - selama belum DIBUKUKAN): Kembalikan ke DIAJUKAN & Cair = 0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <ShieldOff className="w-3.5 h-3.5" />
+                  <span>Batal Cair ({selectedIds.length})</span>
+                </button>
+              </>
             )}
 
             <button
@@ -956,6 +984,26 @@ function ValidasiSpjContent({
                               title="Bypass Pencairan (Khusus Superadmin - Database Lokal)"
                             >
                               <ShieldAlert className="w-4 h-4" />
+                            </button>
+                          )}
+
+                          {isSuperadmin && item.cair === 1 && item.status !== "DIBUKUKAN" && (
+                            <button
+                              type="button"
+                              disabled={processingId === item.id || bulkProcessing}
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    `Batalkan status Cair kuitansi "${item.nomor}" dan kembalikan ke status DIAJUKAN?`
+                                  )
+                                ) {
+                                  handleAction(item.id, "BATAL_CAIR");
+                                }
+                              }}
+                              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Pembatalan Cair (Khusus Superadmin - Kembalikan ke DIAJUKAN)"
+                            >
+                              <ShieldOff className="w-4 h-4" />
                             </button>
                           )}
                         </div>

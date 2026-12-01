@@ -80,6 +80,8 @@ const PAGE_TITLES: Record<string, string> = {
   "/penatausahaan/pengajuan/kuitansi": "PENGAJUAN KUITANSI",
   "/penatausahaan/pengajuan/register-kuitansi": "REGISTER KUITANSI",
   "/penatausahaan/pengajuan/penerima": "DATA PENERIMA",
+  "/penatausahaan/pengajuan/nota-pemesanan": "NOTA PEMESANAN BARANG",
+  "/penatausahaan/pengajuan/pengadaan": "PENGADAAN BARANG (PERSEDIAAN & MODAL)",
   "/penatausahaan/spp/up": "SURAT PERMINTAAN PEMBAYARAN - UANG PERSEDIAAN (SPP-UP)",
   "/penatausahaan/spp/gu": "SURAT PERMINTAAN PEMBAYARAN - GANTI UANG (SPP-GU)",
   "/penatausahaan/spp/gu-nihil": "SURAT PERMINTAAN PEMBAYARAN - GU NIHIL (SPP-GU NIHIL)",
@@ -365,6 +367,16 @@ export default function AppShell({
       label: "Data Penerima",
       href: "/penatausahaan/pengajuan/penerima",
       perm: "menu:penatausahaan:pengajuan-penerima",
+    },
+    {
+      label: "Nota Pemesanan",
+      href: "/penatausahaan/pengajuan/nota-pemesanan",
+      perm: "menu:penatausahaan:pengajuan-nota-pemesanan",
+    },
+    {
+      label: "Pengadaan",
+      href: "/penatausahaan/pengajuan/pengadaan",
+      perm: "menu:penatausahaan:pengajuan-pengadaan",
     },
   ].filter((m) =>
     m.perm === "menu:penatausahaan:pengajuan-penerima"

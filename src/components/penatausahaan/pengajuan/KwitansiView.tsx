@@ -272,6 +272,42 @@ export default function KwitansiView() {
   const [sisaDanaInfo, setSisaDanaInfo] = useState<SisaDanaInfo | null>(null);
   const [loadingSisaDana, setLoadingSisaDana] = useState(false);
 
+  // Pengadaan (untuk Belanja Persediaan & Modal)
+  const [formNoBuktiPengadaan, setFormNoBuktiPengadaan] = useState("");
+  const [pengadaanOptions, setPengadaanOptions] = useState<
+    Array<{
+      id: string;
+      no_bukti: string;
+      tgl_bukti: string;
+      no_bap: string | null;
+      tgl_bap: string | null;
+      rekanan: string;
+      keterangan: string | null;
+      total_nilai: number;
+    }>
+  >([]);
+  const [loadingPengadaan, setLoadingPengadaan] = useState(false);
+
+  const getPengadaanJenisByRekening = (
+    kd_rek6: string
+  ): "PERSEDIAAN" | "MODAL" | null => {
+    const kode = (kd_rek6 || "").trim();
+    if (
+      kode.startsWith("5.1.02.01") ||
+      kode.startsWith("5.1.02.05") ||
+      kode.startsWith("5.1.02.06")
+    ) {
+      return "PERSEDIAAN";
+    }
+    if (kode.startsWith("5.2")) {
+      return "MODAL";
+    }
+    return null;
+  };
+  const pengadaanJenis = getPengadaanJenisByRekening(
+    selectedRekening?.kd_rek6 || ""
+  );
+
   // Penerima List
   const [formPenerimaList, setFormPenerimaList] = useState<KwitansiPenerima[]>([]);
   // Modal Input Penerima State
@@ -434,6 +470,30 @@ export default function KwitansiView() {
     }
     return list;
   }, [formRekeningList, selectedRekening]);
+
+  const pengadaanSelectOptions: SelectOption[] = useMemo(() => {
+    const list: SelectOption[] = pengadaanOptions.map((pg) => ({
+      value: pg.no_bukti,
+      label: `${pg.rekanan} • ${formatRupiah(pg.total_nilai)}`,
+      badge: pg.no_bukti,
+      badgeColor: "bg-blue-50 text-blue-800 border-blue-200 font-mono font-bold",
+      subLabel: `BAP: ${pg.no_bap || "-"}${pg.tgl_bap ? ` (${pg.tgl_bap})` : ""}${
+        pg.keterangan ? ` • ${pg.keterangan}` : ""
+      }`,
+    }));
+    if (
+      formNoBuktiPengadaan &&
+      !list.some((opt) => opt.value === formNoBuktiPengadaan)
+    ) {
+      list.unshift({
+        value: formNoBuktiPengadaan,
+        label: formNoBuktiPengadaan,
+        badge: formNoBuktiPengadaan,
+        badgeColor: "bg-blue-50 text-blue-800 border-blue-200 font-mono font-bold",
+      });
+    }
+    return list;
+  }, [pengadaanOptions, formNoBuktiPengadaan]);
 
   const potonganRefOptions: SelectOption[] = useMemo(() => {
     return potonganRefList.map((ref) => ({
@@ -765,6 +825,47 @@ export default function KwitansiView() {
     fetchSisaDana();
   }, [selectedSubKegiatan, selectedRekening, selectedOpd, tahunAnggaran, editingId]);
 
+  // Fetch Nomor Pengadaan (terima = 1) saat Rekening Persediaan / Modal dipilih
+  useEffect(() => {
+    const jenis = getPengadaanJenisByRekening(selectedRekening?.kd_rek6 || "");
+    if (!jenis || !selectedSubKegiatan || !selectedRekening || !selectedOpd) {
+      setPengadaanOptions([]);
+      return;
+    }
+
+    async function fetchPengadaan() {
+      setLoadingPengadaan(true);
+      try {
+        const params = new URLSearchParams({
+          type: "pengadaan",
+          tahun: String(tahunAnggaran),
+          kd_skpd: selectedOpd?.kd_skpd || "",
+          kd_sub_kegiatan: selectedSubKegiatan.kd_sub_kegiatan,
+          kd_rek6: selectedRekening.kd_rek6,
+        });
+        if (editingId) {
+          params.append("excludeKwitansiId", editingId);
+        }
+        const res = await fetch(
+          `/api/penatausahaan/pengajuan/options?${params.toString()}`
+        );
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setPengadaanOptions(json.data);
+        } else {
+          setPengadaanOptions([]);
+        }
+      } catch (e) {
+        console.error("Gagal load opsi pengadaan:", e);
+        setPengadaanOptions([]);
+      } finally {
+        setLoadingPengadaan(false);
+      }
+    }
+
+    fetchPengadaan();
+  }, [selectedSubKegiatan, selectedRekening, selectedOpd, tahunAnggaran, editingId]);
+
   // Fetch Data List (Step 3)
   const fetchData = async () => {
     if (!selectedOpd) return;
@@ -840,6 +941,8 @@ export default function KwitansiView() {
     setSelectedSubKegiatan(null);
     setSelectedRekening(null);
     setSisaDanaInfo(null);
+    setFormNoBuktiPengadaan("");
+    setPengadaanOptions([]);
     setFormJnsBeban("UP");
     setFormUraian("");
     setFormNilaiBruto("");
@@ -908,6 +1011,7 @@ export default function KwitansiView() {
     setFormJnsBeban(item.jns_beban);
     setFormUraian(item.uraian);
     setFormNilaiBruto(Number(item.nilai));
+    setFormNoBuktiPengadaan((item as any).no_bukti || "");
 
     setFormPenerimaList(
       item.penerimaList.map((p) => ({
@@ -977,6 +1081,13 @@ export default function KwitansiView() {
     }
 
     // Validasi ketat: nilai kuitansi tidak boleh melebihi sisa SPD dari rincian belanja yang dipilih
+    if (pengadaanJenis && !formNoBuktiPengadaan.trim()) {
+      alert(
+        `Untuk belanja ${pengadaanJenis === "PERSEDIAAN" ? "Persediaan" : "Modal"}, wajib memilih Nomor Pengadaan yang sudah diterima.`
+      );
+      return;
+    }
+
     if (sisaDanaInfo && bruto > sisaDanaInfo.sisaPenyediaanDana) {
       const errText = `Nilai bruto kuitansi (${formatRupiah(bruto)}) melebihi Sisa SPD rincian belanja yang tersedia (${formatRupiah(
         sisaDanaInfo.sisaPenyediaanDana
@@ -1000,6 +1111,7 @@ export default function KwitansiView() {
 
       const payload = {
         nomor: formNomor || undefined,
+        no_bukti: pengadaanJenis ? formNoBuktiPengadaan.trim() || null : null,
         tanggal: formTanggal,
         tahunAnggaran: formTahun,
         opdId: targetOpd?.id || formOpdId,
@@ -2259,6 +2371,10 @@ export default function KwitansiView() {
                         (item) => item.kd_rek6 === val
                       );
                       setSelectedRekening(rek || null);
+                      setFormNoBuktiPengadaan("");
+                      if (getPengadaanJenisByRekening(rek?.kd_rek6 || "")) {
+                        setFormNilaiBruto("");
+                      }
                     }}
                     disabled={!selectedSubKegiatan || formRekeningList.length === 0}
                     placeholder={
@@ -2392,6 +2508,51 @@ export default function KwitansiView() {
                 </div>
               )}
 
+              {/* PILIH NOMOR PENGADAAN (KHUSUS BELANJA PERSEDIAAN / MODAL) */}
+              {selectedSubKegiatan && selectedRekening && pengadaanJenis && (
+                <div className="p-4 rounded-2xl border border-blue-200 bg-blue-50/50 space-y-2 animate-in fade-in">
+                  <label className="block text-xs font-bold text-blue-950 flex items-center justify-between">
+                    <span>
+                      Nomor Pengadaan{" "}
+                      <span className="text-rose-500">*</span>
+                    </span>
+                    <span className="text-[10px] font-normal text-blue-700">
+                      {loadingPengadaan
+                        ? "Memuat..."
+                        : `${pengadaanOptions.length} Pengadaan Tersedia`}
+                    </span>
+                  </label>
+                  <SearchableSelect
+                    options={pengadaanSelectOptions}
+                    value={formNoBuktiPengadaan}
+                    onChange={(val) => {
+                      setFormNoBuktiPengadaan(val);
+                      const picked = pengadaanOptions.find((p) => p.no_bukti === val);
+                      if (picked) {
+                        setFormNilaiBruto(String(picked.total_nilai));
+                        if (!formUraian.trim() && picked.keterangan) {
+                          setFormUraian(picked.keterangan);
+                        }
+                      } else if (!val) {
+                        setFormNilaiBruto("");
+                      }
+                    }}
+                    disabled={loadingPengadaan || pengadaanSelectOptions.length === 0}
+                    placeholder={
+                      loadingPengadaan
+                        ? "-- Memuat daftar pengadaan --"
+                        : pengadaanSelectOptions.length === 0
+                          ? "-- Tidak ada pengadaan berstatus diterima yang belum dibayar --"
+                          : "-- Pilih Nomor Pengadaan (Ketik untuk mencari) --"
+                    }
+                    searchPlaceholder="Cari nomor pengadaan, rekanan, atau nomor BAP..."
+                    emptyText="Tidak ada dokumen pengadaan yang cocok."
+                    allowClear={true}
+                    required
+                  />
+                </div>
+              )}
+
               {/* Uraian Keperluan */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -2411,11 +2572,10 @@ export default function KwitansiView() {
               <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/70 border border-slate-200 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div
-                    className={`bg-white p-3.5 rounded-xl border shadow-xs ${
-                      sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
-                        ? "border-rose-500 bg-rose-50/40"
-                        : "border-slate-200"
-                    }`}
+                    className={`bg-white p-3.5 rounded-xl border shadow-xs ${sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
+                      ? "border-rose-500 bg-rose-50/40"
+                      : "border-slate-200"
+                      }`}
                   >
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                       Nilai Bruto Kuitansi (Rp) <span className="text-rose-500">*</span>
@@ -2424,6 +2584,7 @@ export default function KwitansiView() {
                       type="number"
                       required
                       min="1"
+                      readOnly={Boolean(pengadaanJenis)}
                       max={
                         sisaDanaInfo && sisaDanaInfo.sisaPenyediaanDana >= 0
                           ? sisaDanaInfo.sisaPenyediaanDana
@@ -2431,14 +2592,23 @@ export default function KwitansiView() {
                       }
                       placeholder="0"
                       value={formNilaiBruto}
-                      onChange={(e) => setFormNilaiBruto(e.target.value)}
-                      className={`w-full text-base font-black border-0 bg-transparent focus:ring-0 p-0 ${
-                        sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
+                      onChange={(e) => {
+                        if (!pengadaanJenis) {
+                          setFormNilaiBruto(e.target.value);
+                        }
+                      }}
+                      className={`w-full text-base font-black border-0 bg-transparent focus:ring-0 p-0 ${pengadaanJenis
+                        ? "cursor-not-allowed text-slate-700"
+                        : sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
                           ? "text-rose-700"
                           : "text-slate-900"
-                      }`}
+                        }`}
                     />
-                    {sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana ? (
+                    {pengadaanJenis ? (
+                      <span className="text-[10px] font-semibold text-blue-700 mt-1 block">
+                        Nilai terkunci otomatis dari Nomor Pengadaan terpilih
+                      </span>
+                    ) : sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana ? (
                       <span className="text-[10px] font-bold text-rose-600 mt-1 block">
                         Melebihi Sisa SPD (Maks: {formatRupiah(sisaDanaInfo.sisaPenyediaanDana)})
                       </span>
@@ -2938,12 +3108,12 @@ export default function KwitansiView() {
                 submitting ||
                 Boolean(
                   sisaDanaInfo &&
-                    Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
+                  Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
                 )
               }
               title={
                 sisaDanaInfo &&
-                Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
+                  Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
                   ? "Nilai kuitansi melebihi Sisa SPD rincian belanja yang dipilih."
                   : ""
               }
@@ -3653,235 +3823,319 @@ export default function KwitansiView() {
       {/* ============================================================== */}
       {/* MODAL CETAK BUKTI KUITANSI RESMI                               */}
       {/* ============================================================== */}
-      {showPrintModal && selectedKwitansi && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in print:shadow-none print:max-w-none print:max-h-none print:rounded-none">
-            <div className="px-6 py-3 border-b border-gray-100 flex items-center justify-between bg-slate-50 print:hidden">
-              <div className="flex items-center gap-2">
-                <Printer className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-gray-900">
-                  Pratinjau Dokumen Kuitansi Pengajuan
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  Cetak Sekarang
-                </button>
-                <button
-                  onClick={() => setShowPrintModal(false)}
-                  className="text-gray-400 hover:text-gray-600 p-1 rounded-lg cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+      {showPrintModal && selectedKwitansi && (() => {
+        const handleCetakKuitansi = () => {
+          const el = document.getElementById("kwitansi-print-area");
+          if (!el) {
+            window.print();
+            return;
+          }
+          const iframe = document.createElement("iframe");
+          iframe.style.position = "fixed";
+          iframe.style.right = "0";
+          iframe.style.bottom = "0";
+          iframe.style.width = "0";
+          iframe.style.height = "0";
+          iframe.style.border = "0";
+          document.body.appendChild(iframe);
 
-            {/* Print Content Area */}
-            <div className="p-8 overflow-y-auto print:p-0 font-serif text-[12px] leading-snug text-black bg-white">
-              {/* Header Kiri Atas: Nomor & Judul */}
-              <div>
-                <div className="text-sm font-bold tracking-wide">
-                  NOMOR : {selectedKwitansi.nomor}
+          const doc = iframe.contentWindow?.document;
+          if (!doc) {
+            document.body.removeChild(iframe);
+            window.print();
+            return;
+          }
+
+          const stylesHtml = Array.from(
+            document.querySelectorAll('link[rel="stylesheet"], style')
+          )
+            .map((node) => node.outerHTML)
+            .join("\n");
+
+          doc.open();
+          doc.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <base href="${window.location.origin}/" />
+  <title>Kuitansi - ${selectedKwitansi.nomor || ""}</title>
+  ${stylesHtml}
+  <style>
+    @page { size: A4 portrait; margin: 12mm 14mm; }
+    html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; }
+    #kwitansi-print-area { padding: 0 !important; margin: 0 !important; width: 100% !important; overflow: visible !important; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body><div id="kwitansi-print-area" class="${el.className}">${el.innerHTML}</div></body>
+</html>`);
+          doc.close();
+
+          const win = iframe.contentWindow;
+          if (!win) return;
+          setTimeout(() => {
+            win.focus();
+            win.print();
+            setTimeout(() => {
+              if (document.body.contains(iframe)) {
+                document.body.removeChild(iframe);
+              }
+            }, 1000);
+          }, 300);
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block">
+            <style>{`
+            @media print {
+              @page { size: A4 portrait; margin: 12mm 14mm; }
+              body { background: #fff !important; }
+              body * { visibility: hidden !important; }
+              #kwitansi-print-area, #kwitansi-print-area * { visibility: visible !important; }
+              #kwitansi-print-area {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #fff !important;
+              }
+            }
+          `}</style>
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in print:shadow-none print:max-w-none print:max-h-none print:rounded-none">
+              <div className="px-6 py-3 border-b border-gray-100 flex items-center justify-between bg-slate-50 print:hidden">
+                <div className="flex items-center gap-2">
+                  <Printer className="w-5 h-5 text-emerald-600" />
+                  <h3 className="text-sm font-bold text-gray-900">
+                    Pratinjau Dokumen Kuitansi Pengajuan
+                  </h3>
                 </div>
-                <div className="text-sm font-bold uppercase tracking-wide mt-0.5">
-                  KWITANSI (TANDA PEMBAYARAN)
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCetakKuitansi}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Cetak Sekarang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintModal(false)}
+                    className="text-gray-400 hover:text-gray-600 p-1 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
 
-              {/* Metadata Kanan Atas */}
-              <div className="flex justify-end mt-1 mb-2">
-                <table className="text-[12px] w-[48%]">
-                  <tbody>
-                    <tr>
-                      <td className="w-28 py-0.5">Tanggal</td>
-                      <td className="w-4 text-center">:</td>
-                      <td>
-                        {selectedKwitansi.tanggal
-                          ? new Date(selectedKwitansi.tanggal).toLocaleDateString("id-ID", {
-                            day: "2-digit",
-                            month: "long",
-                            year: "numeric",
-                          })
-                          : ""}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-0.5">No BKU</td>
-                      <td className="text-center">:</td>
-                      <td></td>
-                    </tr>
-                    <tr>
-                      <td className="py-0.5">Sub Kegiatan</td>
-                      <td className="text-center">:</td>
-                      <td>{selectedKwitansi.kd_sub_kegiatan}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-0.5">Rekening</td>
-                      <td className="text-center">:</td>
-                      <td>{selectedKwitansi.kd_rek6}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Sudah Terima Dari */}
-              <div className="font-bold uppercase text-[12px] mt-2 mb-2 leading-snug">
-                SUDAH TERIMA DARI BENDAHARA PENGELUARAN {selectedKwitansi.nm_skpd}
-              </div>
-
-              {/* Banyaknya */}
-              <div className="text-[12px] mb-1">BANYAKNYA :</div>
-              <div className="flex items-baseline gap-4 mb-2">
-                <div className="w-[23%] shrink-0 text-base font-bold whitespace-nowrap">
-                  Rp.{" "}
-                  {Number(selectedKwitansi.nilai).toLocaleString("id-ID", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+              {/* Print Content Area */}
+              <div
+                id="kwitansi-print-area"
+                className="p-8 overflow-y-auto print:p-0 font-serif text-[12px] leading-snug text-black bg-white"
+              >
+                {/* Header Kiri Atas: Nomor & Judul */}
+                <div>
+                  <div className="text-sm font-bold tracking-wide">
+                    NOMOR : {selectedKwitansi.nomor}
+                  </div>
+                  <div className="text-sm font-bold uppercase tracking-wide mt-0.5">
+                    KWITANSI (TANDA PEMBAYARAN)
+                  </div>
                 </div>
-                <div className="w-[77%] italic text-[12px]">
-                  ( {terbilang(Math.round(Number(selectedKwitansi.nilai)))} Rupiah )
-                </div>
-              </div>
 
-              {/* Yaitu untuk */}
-              <div className="flex items-start gap-4 mt-2">
-                <div className="w-[23%] shrink-0 font-bold text-[12px]">
-                  Yaitu untuk :
+                {/* Metadata Kanan Atas */}
+                <div className="flex justify-end mt-1 mb-2">
+                  <table className="text-[12px] w-[48%]">
+                    <tbody>
+                      <tr>
+                        <td className="w-28 py-0.5">Tanggal</td>
+                        <td className="w-4 text-center">:</td>
+                        <td>
+                          {selectedKwitansi.tanggal
+                            ? new Date(selectedKwitansi.tanggal).toLocaleDateString("id-ID", {
+                              day: "2-digit",
+                              month: "long",
+                              year: "numeric",
+                            })
+                            : ""}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-0.5">No BKU</td>
+                        <td className="text-center">:</td>
+                        <td></td>
+                      </tr>
+                      <tr>
+                        <td className="py-0.5">Sub Kegiatan</td>
+                        <td className="text-center">:</td>
+                        <td>{selectedKwitansi.kd_sub_kegiatan}</td>
+                      </tr>
+                      <tr>
+                        <td className="py-0.5">Rekening</td>
+                        <td className="text-center">:</td>
+                        <td>{selectedKwitansi.kd_rek6}</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
-                <div className="w-[77%] border-b border-black pb-2 text-[12px] leading-relaxed">
-                  {selectedKwitansi.uraian}
-                </div>
-              </div>
 
-              {/* Informasi Potongan (Rata Kanan) */}
-              <div className="w-[36%] ml-auto mt-1 text-[12px]">
-                <div className="font-bold mb-1">Informasi Potongan :</div>
-                {selectedKwitansi.potonganList.length === 0 ? (
-                  <div className="text-right pb-1">(Nihil)</div>
-                ) : (
-                  <div className="space-y-0.5 pb-1">
-                    {selectedKwitansi.potonganList.map((p, idx) => (
-                      <div key={idx} className="flex justify-between gap-2 text-[11px]">
-                        <span className="truncate">{p.nm_rek6}</span>
-                        <span className="whitespace-nowrap">
-                          Rp.{" "}
-                          {Number(p.nilai).toLocaleString("id-ID", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
-                        </span>
+                {/* Sudah Terima Dari */}
+                <div className="font-bold uppercase text-[12px] mt-2 mb-2 leading-snug">
+                  SUDAH TERIMA DARI BENDAHARA PENGELUARAN {selectedKwitansi.nm_skpd}
+                </div>
+
+                {/* Banyaknya */}
+                <div className="text-[12px] mb-1">BANYAKNYA :</div>
+                <div className="flex items-baseline gap-4 mb-2">
+                  <div className="w-[23%] shrink-0 text-base font-bold whitespace-nowrap">
+                    Rp.{" "}
+                    {Number(selectedKwitansi.nilai).toLocaleString("id-ID", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </div>
+                  <div className="w-[77%] italic text-[12px]">
+                    ( {terbilang(Math.round(Number(selectedKwitansi.nilai)))} Rupiah )
+                  </div>
+                </div>
+
+                {/* Yaitu untuk */}
+                <div className="flex items-start gap-4 mt-2">
+                  <div className="w-[23%] shrink-0 font-bold text-[12px]">
+                    Yaitu untuk :
+                  </div>
+                  <div className="w-[77%] border-b border-black pb-2 text-[12px] leading-relaxed">
+                    {selectedKwitansi.uraian}
+                  </div>
+                </div>
+
+                {/* Informasi Potongan (Rata Kanan) */}
+                <div className="w-[36%] ml-auto mt-1 text-[12px]">
+                  <div className="font-bold mb-1">Informasi Potongan :</div>
+                  {selectedKwitansi.potonganList.length === 0 ? (
+                    <div className="text-right pb-1">(Nihil)</div>
+                  ) : (
+                    <div className="space-y-0.5 pb-1">
+                      {selectedKwitansi.potonganList.map((p, idx) => (
+                        <div key={idx} className="flex justify-between gap-2 text-[11px]">
+                          <span className="truncate">{p.nm_rek6}</span>
+                          <span className="whitespace-nowrap">
+                            Rp.{" "}
+                            {Number(p.nilai).toLocaleString("id-ID", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="border-t border-black pt-1 flex justify-between items-center font-bold">
+                    <span>Jumlah :</span>
+                    <span>
+                      {selectedKwitansi.potonganList.length > 0
+                        ? `Rp. ${Number(selectedKwitansi.nilai_potongan).toLocaleString("id-ID", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                        : "(Nihil)"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Garis Pembatas Tebal */}
+                <div className="border-b-2 border-black my-3" />
+
+                {/* Blok Tanda Tangan 4 Kolom */}
+                <div className="grid grid-cols-4 gap-4 mt-4 text-[11px] leading-snug text-left">
+                  {/* Kolom 1: Pengguna Anggaran */}
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <div>Setuju dibayar,</div>
+                      <div className="uppercase mt-2">
+                        KEPALA {selectedKwitansi.nm_skpd}, SELAKU PENGGUNA ANGGARAN
                       </div>
-                    ))}
-                  </div>
-                )}
-                <div className="border-t border-black pt-1 flex justify-between items-center font-bold">
-                  <span>Jumlah :</span>
-                  <span>
-                    {selectedKwitansi.potonganList.length > 0
-                      ? `Rp. ${Number(selectedKwitansi.nilai_potongan).toLocaleString("id-ID", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`
-                      : "(Nihil)"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Garis Pembatas Tebal */}
-              <div className="border-b-2 border-black my-3" />
-
-              {/* Blok Tanda Tangan 4 Kolom */}
-              <div className="grid grid-cols-4 gap-4 mt-4 text-[11px] leading-snug text-left">
-                {/* Kolom 1: Pengguna Anggaran */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <div>Setuju dibayar,</div>
-                    <div className="uppercase mt-2">
-                      KEPALA {selectedKwitansi.nm_skpd}, SELAKU PENGGUNA ANGGARAN
+                    </div>
+                    <div className="mt-16">
+                      <div className="uppercase">
+                        {selectedKwitansi.paKpaNama || "................................"}
+                      </div>
+                      <div>NIP. {selectedKwitansi.paKpaNip || "-"}</div>
                     </div>
                   </div>
-                  <div className="mt-16">
-                    <div className="uppercase">
-                      {selectedKwitansi.paKpaNama || "................................"}
-                    </div>
-                    <div>NIP. {selectedKwitansi.paKpaNip || "-"}</div>
-                  </div>
-                </div>
 
-                {/* Kolom 2: PPTK */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <div>Diketahui Oleh :</div>
-                    <div className="uppercase mt-2">
-                      PEJABAT PELAKSANA TEKNIS KEGIATAN
+                  {/* Kolom 2: PPTK */}
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <div>Diketahui Oleh :</div>
+                      <div className="uppercase mt-2">
+                        PEJABAT PELAKSANA TEKNIS KEGIATAN
+                      </div>
+                    </div>
+                    <div className="mt-16">
+                      <div className="uppercase">
+                        {selectedKwitansi.pptkNama || "................................"}
+                      </div>
+                      <div>NIP. {selectedKwitansi.pptkNip || "-"}</div>
                     </div>
                   </div>
-                  <div className="mt-16">
-                    <div className="uppercase">
-                      {selectedKwitansi.pptkNama || "................................"}
-                    </div>
-                    <div>NIP. {selectedKwitansi.pptkNip || "-"}</div>
-                  </div>
-                </div>
 
-                {/* Kolom 3: Bendahara Pengeluaran */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <div>Dibayar Oleh :</div>
-                    <div className="uppercase mt-2">BENDAHARA PENGELUARAN</div>
-                  </div>
-                  <div className="mt-16">
-                    <div className="uppercase">
-                      {selectedKwitansi.bendaharaNama || "................................"}
+                  {/* Kolom 3: Bendahara Pengeluaran */}
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <div>Dibayar Oleh :</div>
+                      <div className="uppercase mt-2">BENDAHARA PENGELUARAN</div>
                     </div>
-                    <div>NIP. {selectedKwitansi.bendaharaNip || "-"}</div>
+                    <div className="mt-16">
+                      <div className="uppercase">
+                        {selectedKwitansi.bendaharaNama || "................................"}
+                      </div>
+                      <div>NIP. {selectedKwitansi.bendaharaNip || "-"}</div>
+                    </div>
                   </div>
-                </div>
 
-                {/* Kolom 4: Yang Menerima */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <div>,</div>
-                    <div className="mt-2">Yang Menerima :</div>
-                  </div>
-                  <div className="mt-16">
-                    <table className="w-full text-[11px]">
-                      <tbody>
-                        <tr>
-                          <td className="w-16 align-top">Nama</td>
-                          <td className="w-3 align-top">:</td>
-                          <td className="uppercase">
-                            {selectedKwitansi.penerimaList[0]?.nm_penerima || "-"}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="align-top">Pekerjaan</td>
-                          <td className="align-top">:</td>
-                          <td>
-                            {selectedKwitansi.penerimaList[0]?.keterangan || "-"}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="align-top">Alamat</td>
-                          <td className="align-top">:</td>
-                          <td>
-                            {selectedKwitansi.penerimaList[0]?.alamat_penerima || "-"}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                  {/* Kolom 4: Yang Menerima */}
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <div>,</div>
+                      <div className="mt-2">Yang Menerima :</div>
+                    </div>
+                    <div className="mt-16">
+                      <table className="w-full text-[11px]">
+                        <tbody>
+                          <tr>
+                            <td className="w-16 align-top">Nama</td>
+                            <td className="w-3 align-top">:</td>
+                            <td className="uppercase">
+                              {selectedKwitansi.penerimaList[0]?.nm_penerima || "-"}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="align-top">Pekerjaan</td>
+                            <td className="align-top">:</td>
+                            <td>
+                              {selectedKwitansi.penerimaList[0]?.keterangan || "-"}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="align-top">Alamat</td>
+                            <td className="align-top">:</td>
+                            <td>
+                              {selectedKwitansi.penerimaList[0]?.alamat_penerima || "-"}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* MODAL TOLAK KUITANSI (CATATAN REVISI PA/KPA)                   */}

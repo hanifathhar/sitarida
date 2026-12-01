@@ -1417,6 +1417,7 @@ model Notification {
 model TblKwitansi {
   id               String   @id @default(uuid())
   nomor            String   @unique
+  no_bukti         String?
   tanggal          DateTime
   tahunAnggaran    Int      @default(2026)
   opdId            String
@@ -1782,4 +1783,217 @@ model MapLaporanNeraca {
 
   @@index([urutan])
   @@map("map_laporan_neraca")
+}
+
+enum JnsBelanjaPemesanan {
+  PERSEDIAAN
+  MODAL
+}
+
+enum TujuanPemesanan {
+  PEJABAT_PEMBUAT_KOMITMEN @map("PEJABAT PEMBUAT KOMITMEN")
+  PEJABAT_PENGADAAN        @map("PEJABAT PENGADAAN")
+}
+
+model TrhpmesananBrg {
+  id              String              @id @default(uuid())
+  tahunAnggaran   Int                 @default(2026)
+  no_pemesanan    String              @unique
+  no_rup          String?
+  tgl_pemesanan   DateTime
+  tujuan          TujuanPemesanan     @default(PEJABAT_PEMBUAT_KOMITMEN)
+  dari            String?
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  keterangan      String?             @db.Text
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  jns_belanja     JnsBelanjaPemesanan
+  status          Int                 @default(0)
+  pptkUserId      String?
+  pptkNama        String?
+  pptkNip         String?
+  createdByUserId String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  details         TrdpemesananBrg[]
+
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([kd_sub_kegiatan])
+  @@index([kd_rek6])
+  @@index([jns_belanja])
+  @@map("trhpmesanan_brg")
+}
+
+model TrdpemesananBrg {
+  id              String         @id @default(uuid())
+  headerId        String
+  tahunAnggaran   Int            @default(2026)
+  no_pemesanan    String
+  tgl_pemesanan   DateTime
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  trdpoId         String?
+  sshId           String?
+  kd_barang       String
+  nm_barang       String
+  jumlah          Decimal        @default(0) @db.Decimal(14, 2)
+  harga           Decimal        @default(0) @db.Decimal(18, 2)
+  satuan          String
+  total           Decimal        @default(0) @db.Decimal(18, 2)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  header          TrhpmesananBrg @relation(fields: [headerId], references: [id], onDelete: Cascade)
+
+  @@index([headerId])
+  @@index([no_pemesanan])
+  @@index([tahunAnggaran, kd_skpd, kd_sub_kegiatan, kd_rek6])
+  @@index([trdpoId])
+  @@map("trdpemesanan_brg")
+}
+
+model TrhpenerimaanBrg {
+  id              String             @id @default(uuid())
+  tahunAnggaran   Int                @default(2026)
+  no_bukti        String             @unique
+  tgl_bukti       DateTime
+  no_pemesanan    String?
+  tgl_pemesanan   DateTime?
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  keterangan      String?            @db.Text
+  rekanan         String
+  alamat          String?            @db.Text
+  pimpinan        String?
+  pejabat         TujuanPemesanan    @default(PEJABAT_PEMBUAT_KOMITMEN)
+  pejabatUserId   String?
+  pejabatNama     String?
+  pejabatNip      String?
+  verif           Boolean            @default(false)
+  no_bap          String?
+  tgl_bap         DateTime?
+  terima          Int                @default(0)
+  bayar           Int                @default(0)
+  pptkUserId      String?
+  createdByUserId String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  details         TrdpenerimaanBrg[]
+
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([no_pemesanan])
+  @@map("trhpenerimaan_brg")
+}
+
+model TrdpenerimaanBrg {
+  id              String           @id @default(uuid())
+  headerId        String
+  tahunAnggaran   Int              @default(2026)
+  no_bukti        String
+  tgl_bukti       DateTime
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  kd_barang       String
+  nm_barang       String
+  jumlah          Decimal          @default(0) @db.Decimal(14, 2)
+  harga           Decimal          @default(0) @db.Decimal(18, 2)
+  total           Decimal          @default(0) @db.Decimal(18, 2)
+  satuan          String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  header          TrhpenerimaanBrg @relation(fields: [headerId], references: [id], onDelete: Cascade)
+
+  @@index([headerId])
+  @@index([no_bukti])
+  @@index([tahunAnggaran, kd_skpd, kd_sub_kegiatan, kd_rek6])
+  @@map("trdpenerimaan_brg")
+}
+
+model TrhpengadaanModal {
+  id              String            @id @default(uuid())
+  tahunAnggaran   Int               @default(2026)
+  no_bukti        String            @unique
+  tgl_bukti       DateTime
+  no_pemesanan    String?
+  tgl_pemesanan   DateTime?
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  keterangan      String?           @db.Text
+  rekanan         String
+  alamat          String?           @db.Text
+  pimpinan        String?
+  pejabat         TujuanPemesanan   @default(PEJABAT_PEMBUAT_KOMITMEN)
+  pejabatUserId   String?
+  pejabatNama     String?
+  pejabatNip      String?
+  verif           Boolean           @default(false)
+  no_bap          String?
+  tgl_bap         DateTime?
+  terima          Int               @default(0)
+  bayar           Int               @default(0)
+  pptkUserId      String?
+  createdByUserId String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  details         TrdpengadaanBrg[]
+
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([no_pemesanan])
+  @@map("trhpengadaan_modal")
+}
+
+model TrdpengadaanBrg {
+  id              String            @id @default(uuid())
+  headerId        String
+  tahunAnggaran   Int               @default(2026)
+  no_bukti        String
+  tgl_bukti       DateTime
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  kd_barang       String
+  nm_barang       String
+  jumlah          Decimal           @default(0) @db.Decimal(14, 2)
+  harga           Decimal           @default(0) @db.Decimal(18, 2)
+  total           Decimal           @default(0) @db.Decimal(18, 2)
+  satuan          String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  header          TrhpengadaanModal @relation(fields: [headerId], references: [id], onDelete: Cascade)
+
+  @@index([headerId])
+  @@index([no_bukti])
+  @@index([tahunAnggaran, kd_skpd, kd_sub_kegiatan, kd_rek6])
+  @@map("trdpengadaan_brg")
 }

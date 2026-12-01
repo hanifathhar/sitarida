@@ -1361,7 +1361,7 @@ export const bendaharaPengeluaranService = {
   async updateValidasiSpjKwitansi(params: {
     id?: string;
     ids?: string[];
-    action: "DISETUJUI" | "DITOLAK" | "BATAL_VALIDASI" | "BYPASS_CAIR";
+    action: "DISETUJUI" | "DITOLAK" | "BATAL_VALIDASI" | "BYPASS_CAIR" | "BATAL_CAIR";
     catatan?: string;
     session: SessionPayload;
   }) {
@@ -1450,6 +1450,51 @@ export const bendaharaPengeluaranService = {
             },
           });
         }
+      });
+
+      return {
+        processedCount: validIds.length,
+      };
+    }
+
+    if (params.action === "BATAL_CAIR") {
+      const isSuperadmin =
+        params.session.roleKode === "0" ||
+        params.session.roleKode === "SUPERADMIN";
+      if (!isSuperadmin) {
+        throw new Error(
+          "Akses ditolak. Fitur Pembatalan Cair hanya dapat diakses oleh Superadmin."
+        );
+      }
+
+      const bookedDocs = existingList.filter((doc) => doc.status === "DIBUKUKAN");
+      if (bookedDocs.length > 0) {
+        const bookedNomor = bookedDocs.map((d) => d.nomor).join(", ");
+        throw new Error(
+          `Kuitansi [${bookedNomor}] sudah dibukukan (status DIBUKUKAN) dan tidak dapat dibatalkan cairnya.`
+        );
+      }
+
+      try {
+        await this.removeKwitansiFromCmsWeb(validIds);
+      } catch (e) {
+        console.warn("Peringatan saat menghapus dari CMS_WEB pada pembatalan cair:", e);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.tblKwitansiPenerima.updateMany({
+          where: { kwitansiId: { in: validIds } },
+          data: { cair: 0 },
+        });
+
+        await tx.tblKwitansi.updateMany({
+          where: { id: { in: validIds } },
+          data: {
+            status: "DIAJUKAN",
+            cair: 0,
+            tgl_persetujuan: null,
+          },
+        });
       });
 
       return {

@@ -48,6 +48,30 @@ export function isPptk(session: SessionPayload): boolean {
   );
 }
 
+export function getPengadaanJenisByRekening(
+  kd_rek6: string
+): "PERSEDIAAN" | "MODAL" | null {
+  const kode = (kd_rek6 || "").trim();
+  if (
+    kode.startsWith("5.1.02.01") ||
+    kode.startsWith("5.1.02.05") ||
+    kode.startsWith("5.1.02.06")
+  ) {
+    return "PERSEDIAAN";
+  }
+  if (kode.startsWith("5.2")) {
+    return "MODAL";
+  }
+  return null;
+}
+
+function getPengadaanTablesByJenis(jenis: "PERSEDIAAN" | "MODAL") {
+  if (jenis === "PERSEDIAAN") {
+    return { headerTable: "trhpenerimaan_brg", detailTable: "trdpenerimaan_brg" };
+  }
+  return { headerTable: "trhpengadaan_modal", detailTable: "trdpengadaan_brg" };
+}
+
 export interface KwitansiPenerimaInput {
   no_bukti?: string | null;
   nm_penerima: string;
@@ -74,6 +98,7 @@ export interface KwitansiPotonganInput {
 
 export interface CreateKwitansiInput {
   nomor?: string;
+  no_bukti?: string | null;
   tanggal: string | Date;
   tahunAnggaran: number;
   opdId: string;
@@ -263,6 +288,11 @@ export const pengajuanService = {
     });
 
     if (kwitansi) {
+      const nbRows = await prisma.$queryRawUnsafe<Array<{ no_bukti: string | null }>>(
+        `SELECT no_bukti FROM tbl_kwitansi WHERE id = $1 LIMIT 1`,
+        id
+      );
+      (kwitansi as any).no_bukti = nbRows[0]?.no_bukti || null;
       try {
         await bendaharaPengeluaranService.pullCmsWebStatusToLocal([kwitansi]);
       } catch (err) {
@@ -389,7 +419,54 @@ export const pengajuanService = {
     }
 
     // Hitung total potongan dan nilai bersih
-    const nilaiBruto = Number(input.nilai || 0);
+    const jenisPengadaan = getPengadaanJenisByRekening(input.kd_rek6);
+    let selectedNoBukti: string | null = null;
+    let nilaiBruto = Number(input.nilai || 0);
+
+    if (jenisPengadaan) {
+      selectedNoBukti = input.no_bukti?.trim() || null;
+      if (!selectedNoBukti) {
+        throw new Error(
+          `Untuk belanja ${jenisPengadaan === "PERSEDIAAN" ? "Persediaan" : "Modal"}, wajib memilih Nomor Pengadaan (no_bukti) yang berstatus diterima.`
+        );
+      }
+      const { headerTable, detailTable } = getPengadaanTablesByJenis(jenisPengadaan);
+      const pengadaanRows = await prisma.$queryRawUnsafe<
+        Array<{ id: string; terima: number; bayar: number; total_nilai: unknown }>
+      >(
+        `SELECT h.id, COALESCE(h.terima, 0) AS terima, COALESCE(h.bayar, 0) AS bayar,
+                COALESCE(SUM(d.total), 0) AS total_nilai
+         FROM ${headerTable} h
+         LEFT JOIN ${detailTable} d ON d."headerId" = h.id
+         WHERE h.no_bukti = $1
+           AND h."tahunAnggaran" = $2
+           AND h.kd_skpd = $3
+         GROUP BY h.id
+         LIMIT 1`,
+        selectedNoBukti,
+        input.tahunAnggaran,
+        kd_skpd
+      );
+      const pg = pengadaanRows[0];
+      if (!pg) {
+        throw new Error(`Nomor Pengadaan "${selectedNoBukti}" tidak ditemukan.`);
+      }
+      if (Number(pg.terima || 0) !== 1) {
+        throw new Error(
+          `Nomor Pengadaan "${selectedNoBukti}" belum berstatus diterima (terima = 1).`
+        );
+      }
+      if (Number(pg.bayar || 0) === 1) {
+        throw new Error(
+          `Nomor Pengadaan "${selectedNoBukti}" sudah dibayar / digunakan pada kuitansi lain.`
+        );
+      }
+      nilaiBruto = Number(pg.total_nilai || 0);
+      if (nilaiBruto <= 0) {
+        throw new Error(`Total nilai pengadaan "${selectedNoBukti}" tidak valid.`);
+      }
+    }
+
     const potonganItems = input.potongan || [];
     const totalPotongan = potonganItems.reduce(
       (acc, p) => acc + Number(p.nilai || 0),
@@ -547,6 +624,23 @@ export const pengajuanService = {
             }
           }
 
+          if (selectedNoBukti && jenisPengadaan) {
+            const { headerTable } = getPengadaanTablesByJenis(jenisPengadaan);
+            await tx.$executeRawUnsafe(
+              `UPDATE tbl_kwitansi SET no_bukti = $1 WHERE id = $2`,
+              selectedNoBukti,
+              createdKwitansi.id
+            );
+            await tx.$executeRawUnsafe(
+              `UPDATE ${headerTable}
+               SET bayar = 1, "updatedAt" = NOW()
+               WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+              selectedNoBukti,
+              input.tahunAnggaran
+            );
+            (createdKwitansi as any).no_bukti = selectedNoBukti;
+          }
+
           return createdKwitansi;
         });
 
@@ -591,7 +685,62 @@ export const pengajuanService = {
       }
     }
 
-    const nilaiBruto = input.nilai !== undefined ? Number(input.nilai) : Number(existing.nilai);
+    const oldNbRows = await prisma.$queryRawUnsafe<Array<{ no_bukti: string | null }>>(
+      `SELECT no_bukti FROM tbl_kwitansi WHERE id = $1 LIMIT 1`,
+      id
+    );
+    const oldNoBukti = oldNbRows[0]?.no_bukti?.trim() || null;
+
+    const targetKdRek6 = input.kd_rek6 !== undefined ? input.kd_rek6 : existing.kd_rek6;
+    const jenisPengadaan = getPengadaanJenisByRekening(targetKdRek6);
+    let selectedNoBukti: string | null = null;
+    let nilaiBruto = input.nilai !== undefined ? Number(input.nilai) : Number(existing.nilai);
+
+    if (jenisPengadaan) {
+      selectedNoBukti =
+        (input.no_bukti !== undefined ? input.no_bukti : oldNoBukti)?.trim() || null;
+      if (!selectedNoBukti) {
+        throw new Error(
+          `Untuk belanja ${jenisPengadaan === "PERSEDIAAN" ? "Persediaan" : "Modal"}, wajib memilih Nomor Pengadaan (no_bukti) yang berstatus diterima.`
+        );
+      }
+      const { headerTable, detailTable } = getPengadaanTablesByJenis(jenisPengadaan);
+      const pengadaanRows = await prisma.$queryRawUnsafe<
+        Array<{ id: string; terima: number; bayar: number; total_nilai: unknown }>
+      >(
+        `SELECT h.id, COALESCE(h.terima, 0) AS terima, COALESCE(h.bayar, 0) AS bayar,
+                COALESCE(SUM(d.total), 0) AS total_nilai
+         FROM ${headerTable} h
+         LEFT JOIN ${detailTable} d ON d."headerId" = h.id
+         WHERE h.no_bukti = $1
+           AND h."tahunAnggaran" = $2
+           AND h.kd_skpd = $3
+         GROUP BY h.id
+         LIMIT 1`,
+        selectedNoBukti,
+        existing.tahunAnggaran,
+        existing.kd_skpd
+      );
+      const pg = pengadaanRows[0];
+      if (!pg) {
+        throw new Error(`Nomor Pengadaan "${selectedNoBukti}" tidak ditemukan.`);
+      }
+      if (Number(pg.terima || 0) !== 1) {
+        throw new Error(
+          `Nomor Pengadaan "${selectedNoBukti}" belum berstatus diterima (terima = 1).`
+        );
+      }
+      if (Number(pg.bayar || 0) === 1 && selectedNoBukti !== oldNoBukti) {
+        throw new Error(
+          `Nomor Pengadaan "${selectedNoBukti}" sudah dibayar / digunakan pada kuitansi lain.`
+        );
+      }
+      nilaiBruto = Number(pg.total_nilai || 0);
+      if (nilaiBruto <= 0) {
+        throw new Error(`Total nilai pengadaan "${selectedNoBukti}" tidak valid.`);
+      }
+    }
+
     const potonganItems = input.potongan !== undefined ? input.potongan : existing.potonganList;
     const totalPotongan = potonganItems.reduce(
       (acc, p: any) => acc + Number(p.nilai || 0),
@@ -684,6 +833,43 @@ export const pengajuanService = {
         },
       });
 
+      await tx.$executeRawUnsafe(
+        `UPDATE tbl_kwitansi SET no_bukti = $1 WHERE id = $2`,
+        selectedNoBukti,
+        id
+      );
+
+      if (oldNoBukti && oldNoBukti !== selectedNoBukti) {
+        const refRows = await tx.$queryRawUnsafe<Array<{ cnt: unknown }>>(
+          `SELECT COUNT(*) AS cnt FROM tbl_kwitansi WHERE no_bukti = $1 AND "tahunAnggaran" = $2 AND id <> $3`,
+          oldNoBukti,
+          existing.tahunAnggaran,
+          id
+        );
+        if (Number(refRows[0]?.cnt || 0) === 0) {
+          await tx.$executeRawUnsafe(
+            `UPDATE trhpenerimaan_brg SET bayar = 0, "updatedAt" = NOW() WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+            oldNoBukti,
+            existing.tahunAnggaran
+          );
+          await tx.$executeRawUnsafe(
+            `UPDATE trhpengadaan_modal SET bayar = 0, "updatedAt" = NOW() WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+            oldNoBukti,
+            existing.tahunAnggaran
+          );
+        }
+      }
+
+      if (jenisPengadaan && selectedNoBukti) {
+        const { headerTable } = getPengadaanTablesByJenis(jenisPengadaan);
+        await tx.$executeRawUnsafe(
+          `UPDATE ${headerTable} SET bayar = 1, "updatedAt" = NOW() WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+          selectedNoBukti,
+          existing.tahunAnggaran
+        );
+      }
+
+      (updated as any).no_bukti = selectedNoBukti;
       return updated;
     });
   },
@@ -710,7 +896,34 @@ export const pengajuanService = {
       }
     }
 
-    await prisma.tblKwitansi.delete({ where: { id } });
+    const nbRows = await prisma.$queryRawUnsafe<Array<{ no_bukti: string | null }>>(
+      `SELECT no_bukti FROM tbl_kwitansi WHERE id = $1 LIMIT 1`,
+      id
+    );
+    const oldNoBukti = nbRows[0]?.no_bukti?.trim() || null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.tblKwitansi.delete({ where: { id } });
+      if (oldNoBukti) {
+        const refRows = await tx.$queryRawUnsafe<Array<{ cnt: unknown }>>(
+          `SELECT COUNT(*) AS cnt FROM tbl_kwitansi WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+          oldNoBukti,
+          existing.tahunAnggaran
+        );
+        if (Number(refRows[0]?.cnt || 0) === 0) {
+          await tx.$executeRawUnsafe(
+            `UPDATE trhpenerimaan_brg SET bayar = 0, "updatedAt" = NOW() WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+            oldNoBukti,
+            existing.tahunAnggaran
+          );
+          await tx.$executeRawUnsafe(
+            `UPDATE trhpengadaan_modal SET bayar = 0, "updatedAt" = NOW() WHERE no_bukti = $1 AND "tahunAnggaran" = $2`,
+            oldNoBukti,
+            existing.tahunAnggaran
+          );
+        }
+      }
+    });
     return { success: true };
   },
 
@@ -1090,6 +1303,86 @@ export const pengajuanService = {
       spdRows,
       items,
     };
+  },
+
+  async getAvailablePengadaanForKwitansi(params: {
+    tahunAnggaran: number;
+    kd_skpd: string;
+    kd_sub_kegiatan?: string;
+    kd_rek6: string;
+    excludeKwitansiId?: string;
+  }) {
+    const jenis = getPengadaanJenisByRekening(params.kd_rek6);
+    if (!jenis) return [];
+
+    const { headerTable, detailTable } = getPengadaanTablesByJenis(jenis);
+    let currentNoBukti: string | null = null;
+    if (params.excludeKwitansiId) {
+      const nbRows = await prisma.$queryRawUnsafe<Array<{ no_bukti: string | null }>>(
+        `SELECT no_bukti FROM tbl_kwitansi WHERE id = $1 LIMIT 1`,
+        params.excludeKwitansiId
+      );
+      currentNoBukti = nbRows[0]?.no_bukti?.trim() || null;
+    }
+
+    const conditions: string[] = [
+      `h."tahunAnggaran" = $1`,
+      `h.kd_skpd = $2`,
+      `COALESCE(h.terima, 0) = 1`,
+    ];
+    const queryParams: any[] = [params.tahunAnggaran, params.kd_skpd];
+    let idx = 3;
+
+    if (currentNoBukti) {
+      conditions.push(`(COALESCE(h.bayar, 0) = 0 OR h.no_bukti = $${idx++})`);
+      queryParams.push(currentNoBukti);
+    } else {
+      conditions.push(`COALESCE(h.bayar, 0) = 0`);
+    }
+
+    if (params.kd_sub_kegiatan) {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM ${detailTable} dx
+        WHERE dx."headerId" = h.id
+          AND dx.kd_sub_kegiatan = $${idx++}
+          AND dx.kd_rek6 = $${idx++}
+      )`);
+      queryParams.push(params.kd_sub_kegiatan, params.kd_rek6);
+    }
+
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{
+        id: string;
+        no_bukti: string;
+        tgl_bukti: Date;
+        no_bap: string | null;
+        tgl_bap: Date | null;
+        rekanan: string;
+        keterangan: string | null;
+        total_nilai: unknown;
+      }>
+    >(
+      `SELECT h.id, h.no_bukti, h.tgl_bukti, h.no_bap, h.tgl_bap,
+              h.rekanan, h.keterangan,
+              COALESCE(SUM(d.total), 0) AS total_nilai
+       FROM ${headerTable} h
+       LEFT JOIN ${detailTable} d ON d."headerId" = h.id
+       WHERE ${conditions.join(" AND ")}
+       GROUP BY h.id
+       ORDER BY h.tgl_bukti DESC, h.no_bukti DESC`,
+      ...queryParams
+    );
+
+    return rows.map((r) => ({
+      id: r.id,
+      no_bukti: r.no_bukti,
+      tgl_bukti: new Date(r.tgl_bukti).toISOString().slice(0, 10),
+      no_bap: r.no_bap,
+      tgl_bap: r.tgl_bap ? new Date(r.tgl_bap).toISOString().slice(0, 10) : null,
+      rekanan: r.rekanan,
+      keterangan: r.keterangan,
+      total_nilai: Number(r.total_nilai || 0),
+    }));
   },
 };
 
