@@ -10,11 +10,15 @@ import {
   postJurnalSp2d,
   postJurnalSpj,
   postJurnalSetorSisa,
+  postJurnalPenerimaanBarang,
+  postJurnalPenerimaanAset,
   unpostJurnalPenetapan,
   unpostJurnalPenerimaan,
   unpostJurnalSp2d,
   unpostJurnalSpj,
   unpostJurnalSetorSisa,
+  unpostJurnalPenerimaanBarang,
+  unpostJurnalPenerimaanAset,
 } from "@/modules/akuntansi/posting-jurnal.service";
 
 const VALID_JENIS: JenisJurnal[] = [
@@ -23,6 +27,8 @@ const VALID_JENIS: JenisJurnal[] = [
   "sp2d",
   "spj",
   "setor-sisa-kas",
+  "penerimaan-barang",
+  "penerimaan-aset",
 ];
 
 export async function GET(req: NextRequest) {
@@ -135,7 +141,11 @@ export async function POST(req: NextRequest) {
             ? "SP2D"
             : jenis === "spj"
               ? "SPJ UP/GU/TU"
-              : "Setor Sisa Kas/Pengembalian";
+              : jenis === "penerimaan-barang"
+                ? "Penerimaan Barang"
+                : jenis === "penerimaan-aset"
+                  ? "Penerimaan Aset"
+                  : "Setor Sisa Kas/Pengembalian";
 
     if (action === "unpost") {
       const result =
@@ -147,7 +157,11 @@ export async function POST(req: NextRequest) {
               ? await unpostJurnalSp2d(session, ids)
               : jenis === "spj"
                 ? await unpostJurnalSpj(session, ids)
-                : await unpostJurnalSetorSisa(session, ids);
+                : jenis === "penerimaan-barang"
+                  ? await unpostJurnalPenerimaanBarang(session, ids)
+                  : jenis === "penerimaan-aset"
+                    ? await unpostJurnalPenerimaanAset(session, ids)
+                    : await unpostJurnalSetorSisa(session, ids);
       return NextResponse.json({
         success: true,
         message: `${result.unpostedCount} dokumen ${label} berhasil dibatalkan postingnya.`,
@@ -164,7 +178,11 @@ export async function POST(req: NextRequest) {
             ? await postJurnalSp2d(session, ids)
             : jenis === "spj"
               ? await postJurnalSpj(session, ids)
-              : await postJurnalSetorSisa(session, ids);
+              : jenis === "penerimaan-barang"
+                ? await postJurnalPenerimaanBarang(session, ids)
+                : jenis === "penerimaan-aset"
+                  ? await postJurnalPenerimaanAset(session, ids)
+                  : await postJurnalSetorSisa(session, ids);
     return NextResponse.json({
       success: true,
       message: `${result.postedCount} dokumen ${label} berhasil diposting ke jurnal.`,

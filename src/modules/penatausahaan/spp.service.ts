@@ -22,6 +22,7 @@ export interface SppRincianPayload {
   nm_rek6: string;
   nilai: number;
   sumberDana?: string | null;
+  kwitansiId?: string | null;
 }
 
 export interface SaveSppPayload {
@@ -384,6 +385,11 @@ export async function getSppDetail(id: string) {
   const isLocked = spp.status === "TELAH DIBUAT SPM" || Boolean(spmDoc);
   const finalStatus = isLocked ? "TELAH DIBUAT SPM" : spp.status;
 
+  const kwRows = await prisma.$queryRawUnsafe<
+    Array<{ id: string; kwitansiId: string | null }>
+  >(`SELECT id, "kwitansiId" FROM trdspp WHERE "sppId" = $1`, id);
+  const kwMap = new Map(kwRows.map((k) => [k.id, k.kwitansiId || null]));
+
   return {
     ...spp,
     status: finalStatus,
@@ -402,6 +408,7 @@ export async function getSppDetail(id: string) {
     rincian: spp.rincian.map((d) => ({
       ...d,
       nilai: Number(d.nilai) || 0,
+      kwitansiId: kwMap.get(d.id) || null,
     })),
     printInfo: {
       totalDpa,
@@ -615,10 +622,28 @@ export async function saveSpp(data: SaveSppPayload, userNama?: string) {
         },
       });
 
+      // Ambil kwitansiId sebelumnya sebelum hapus rincian lama
+      const prevKwRows = await tx.$queryRawUnsafe<Array<{ kwitansiId: string }>>(
+        `SELECT DISTINCT "kwitansiId" FROM trdspp WHERE "sppId" = $1 AND "kwitansiId" IS NOT NULL`,
+        id
+      );
+      const prevKwIds = prevKwRows.map((k) => k.kwitansiId);
+
       // Hapus rincian lama
       await tx.trdspp.deleteMany({
         where: { sppId: id },
       });
+
+      const newKwIds = (rincian || [])
+        .map((r) => r.kwitansiId)
+        .filter((kid): kid is string => Boolean(kid && kid.trim()));
+      const removedKwIds = prevKwIds.filter((kid) => !newKwIds.includes(kid));
+      if (removedKwIds.length > 0) {
+        await tx.tblKwitansi.updateMany({
+          where: { id: { in: removedKwIds } },
+          data: { status: "DRAFT", tgl_persetujuan: null },
+        });
+      }
     } else {
       // Create Header
       header = await tx.trhspp.create({
@@ -679,6 +704,38 @@ export async function saveSpp(data: SaveSppPayload, userNama?: string) {
           sumberDana: r.sumberDana || null,
         })),
       });
+
+      for (const r of rincian) {
+        if (r.kwitansiId) {
+          await tx.$executeRawUnsafe(
+            `UPDATE trdspp SET "kwitansiId" = $1 WHERE "sppId" = $2 AND kd_sub_kegiatan = $3 AND kd_rek6 = $4`,
+            r.kwitansiId,
+            header.id,
+            r.kd_sub_kegiatan || "",
+            r.kd_rek6
+          );
+        }
+      }
+
+      if (jenis_spp === "LS_BARANG_JASA") {
+        const selectedKwIds = Array.from(
+          new Set(
+            rincian
+              .map((r) => r.kwitansiId)
+              .filter((kid): kid is string => Boolean(kid && kid.trim()))
+          )
+        );
+        if (selectedKwIds.length > 0) {
+          await tx.$executeRawUnsafe(
+            `UPDATE tbl_kwitansi
+             SET status = 'DISETUJUI',
+                 tgl_persetujuan = COALESCE(tgl_persetujuan, NOW()),
+                 "updatedAt" = NOW()
+             WHERE id = ANY($1::text[])`,
+            selectedKwIds
+          );
+        }
+      }
     }
 
     // Update status LPJ menjadi DIAJUKAN ketika sudah dibuat SPP
@@ -725,9 +782,22 @@ export async function deleteSpp(id: string) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const kwRows = await tx.$queryRawUnsafe<Array<{ kwitansiId: string }>>(
+      `SELECT DISTINCT "kwitansiId" FROM trdspp WHERE "sppId" = $1 AND "kwitansiId" IS NOT NULL`,
+      id
+    );
+    const kwIds = kwRows.map((k) => k.kwitansiId);
+
     await tx.trhspp.delete({
       where: { id },
     });
+
+    if (kwIds.length > 0) {
+      await tx.tblKwitansi.updateMany({
+        where: { id: { in: kwIds } },
+        data: { status: "DRAFT", tgl_persetujuan: null },
+      });
+    }
 
     if (spp.no_lpj) {
       await tx.trlpj.updateMany({
@@ -836,6 +906,105 @@ export async function getRekeningReferensiForSpp(params: {
   });
 
   return rekeningList;
+}
+
+/**
+ * Mengambil daftar Kuitansi SPJ berstatus DIAJUKAN dengan jenis pembayaran LS
+ * beserta kontrol sisa SPD untuk SPP-LS Barang & Jasa
+ */
+export async function getKwitansiLsForSpp(params: {
+  tahunAnggaran: number;
+  kd_skpd: string;
+  kd_unit?: string;
+  excludeSppId?: string;
+}) {
+  const { tahunAnggaran, kd_skpd, kd_unit, excludeSppId } = params;
+
+  const [kwitansiList, spdRows, sppLaluRows] = await Promise.all([
+    prisma.tblKwitansi.findMany({
+      where: {
+        tahunAnggaran,
+        kd_skpd,
+        ...(kd_unit ? { kd_unit } : {}),
+        status: "DIAJUKAN",
+        jns_beban: "LS",
+      },
+      include: {
+        penerimaList: {
+          take: 1,
+          select: { nm_penerima: true },
+        },
+      },
+      orderBy: [{ tanggal: "desc" }, { nomor: "desc" }],
+    }),
+    prisma.spd.findMany({
+      where: {
+        tahunAnggaran,
+        kd_skpd,
+        status: "AKTIF",
+      },
+      select: {
+        kd_sub_kegiatan: true,
+        kd_rek6: true,
+        nilai: true,
+      },
+    }),
+    prisma.trdspp.findMany({
+      where: {
+        tahunAnggaran,
+        kd_skpd,
+        ...(excludeSppId ? { sppId: { not: excludeSppId } } : {}),
+        spp: {
+          status: { in: ["DRAFT", "DIAJUKAN", "DIVERIFIKASI"] },
+        },
+      },
+      select: {
+        kd_sub_kegiatan: true,
+        kd_rek6: true,
+        nilai: true,
+      },
+    }),
+  ]);
+
+  const spdMap = new Map<string, number>();
+  spdRows.forEach((s) => {
+    const key = `${s.kd_sub_kegiatan}_${s.kd_rek6}`;
+    spdMap.set(key, (spdMap.get(key) || 0) + (Number(s.nilai) || 0));
+  });
+
+  const sppLaluMap = new Map<string, number>();
+  sppLaluRows.forEach((r) => {
+    const key = `${r.kd_sub_kegiatan}_${r.kd_rek6}`;
+    sppLaluMap.set(key, (sppLaluMap.get(key) || 0) + (Number(r.nilai) || 0));
+  });
+
+  return kwitansiList.map((k) => {
+    const key = `${k.kd_sub_kegiatan}_${k.kd_rek6}`;
+    const totalSpd = spdMap.get(key) || 0;
+    const totalSppLalu = sppLaluMap.get(key) || 0;
+    const sisaSpd = Math.max(0, totalSpd - totalSppLalu);
+
+    return {
+      kwitansiId: k.id,
+      nomor: k.nomor,
+      tanggal: k.tanggal.toISOString().slice(0, 10),
+      uraian: k.uraian,
+      kd_program: k.kd_program || "",
+      nm_program: k.nm_program || "",
+      kd_kegiatan: k.kd_kegiatan || "",
+      nm_kegiatan: k.nm_kegiatan || "",
+      kd_sub_kegiatan: k.kd_sub_kegiatan,
+      nm_sub_kegiatan: k.nm_sub_kegiatan,
+      kd_rek6: k.kd_rek6,
+      nm_rek6: k.nm_rek6,
+      nilai: Number(k.nilai) || 0,
+      nilai_bersih: Number(k.nilai_bersih) || 0,
+      penerimaNama: k.penerimaList?.[0]?.nm_penerima || null,
+      totalSpd,
+      totalSppLalu,
+      sisaSpd,
+    };
+  });
 }
 
 /**

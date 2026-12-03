@@ -851,6 +851,7 @@ model Trdspp {
   nm_rek6         String
   nilai           Decimal   @default(0) @db.Decimal(18, 2)
   sumberDana      String?
+  kwitansiId      String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

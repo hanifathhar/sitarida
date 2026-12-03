@@ -143,6 +143,7 @@ interface SppRincianItem {
   nilai: number;
   sisaSpd?: number;
   sumberDana?: string | null;
+  kwitansiId?: string | null;
 }
 
 interface RekeningRef {
@@ -155,6 +156,27 @@ interface RekeningRef {
   kd_rek6: string;
   nm_rek6: string;
   paguDpa: number;
+  totalSpd: number;
+  totalSppLalu: number;
+  sisaSpd: number;
+}
+
+interface KwitansiLsRef {
+  kwitansiId: string;
+  nomor: string;
+  tanggal: string;
+  uraian: string;
+  kd_program: string;
+  nm_program: string;
+  kd_kegiatan: string;
+  nm_kegiatan: string;
+  kd_sub_kegiatan: string;
+  nm_sub_kegiatan: string;
+  kd_rek6: string;
+  nm_rek6: string;
+  nilai: number;
+  nilai_bersih: number;
+  penerimaNama: string | null;
   totalSpd: number;
   totalSppLalu: number;
   sisaSpd: number;
@@ -335,6 +357,7 @@ export default function SppManagementView({
   const [showRekeningModal, setShowRekeningModal] = useState(false);
   const [loadingRekeningRef, setLoadingRekeningRef] = useState(false);
   const [rekeningRefList, setRekeningRefList] = useState<RekeningRef[]>([]);
+  const [kwitansiLsList, setKwitansiLsList] = useState<KwitansiLsRef[]>([]);
   const [searchRekening, setSearchRekening] = useState("");
 
   // Modal Pilih SPD Terbit
@@ -1033,6 +1056,9 @@ export default function SppManagementView({
         tahun: tahunAnggaran.toString(),
         kd_skpd: selectedOpd.kd_skpd,
       });
+      if (jenisSpp === "LS_BARANG_JASA") {
+        params.append("type", "kwitansi-ls");
+      }
       if (selectedUnit) {
         params.append("kd_unit", selectedUnit.kd_unit);
       }
@@ -1044,13 +1070,17 @@ export default function SppManagementView({
       );
       const json = await res.json();
       if (json.success && json.data) {
-        const list =
-          jenisSpp === "LS_GAJI"
-            ? json.data.filter((r: RekeningRef) =>
-                String(r.kd_rek6 || "").trim().startsWith("5.1.01")
-              )
-            : json.data;
-        setRekeningRefList(list);
+        if (jenisSpp === "LS_BARANG_JASA") {
+          setKwitansiLsList(json.data);
+        } else {
+          const list =
+            jenisSpp === "LS_GAJI"
+              ? json.data.filter((r: RekeningRef) =>
+                  String(r.kd_rek6 || "").trim().startsWith("5.1.01")
+                )
+              : json.data;
+          setRekeningRefList(list);
+        }
       }
     } catch (err: any) {
       console.error("Error getRekeningReferensi:", err);
@@ -1090,6 +1120,42 @@ export default function SppManagementView({
         sisaSpd: ref.sisaSpd,
       },
     ]);
+    setShowRekeningModal(false);
+  }
+
+  function handleSelectKwitansiLs(k: KwitansiLsRef) {
+    const exists = formRincian.some(
+      (r) =>
+        r.kd_sub_kegiatan === k.kd_sub_kegiatan && r.kd_rek6 === k.kd_rek6
+    );
+    if (exists) {
+      setBanner({
+        type: "error",
+        title: "Perhatian",
+        message: `Rekening [${k.kd_rek6}] ${k.nm_rek6} pada sub kegiatan tersebut sudah ada di daftar rincian.`,
+      });
+      return;
+    }
+
+    setFormRincian((prev) => [
+      ...prev,
+      {
+        kd_program: k.kd_program,
+        nm_program: k.nm_program,
+        kd_kegiatan: k.kd_kegiatan,
+        nm_kegiatan: k.nm_kegiatan,
+        kd_sub_kegiatan: k.kd_sub_kegiatan,
+        nm_sub_kegiatan: k.nm_sub_kegiatan,
+        kd_rek6: k.kd_rek6,
+        nm_rek6: k.nm_rek6,
+        nilai: k.nilai,
+        sisaSpd: k.sisaSpd,
+        kwitansiId: k.kwitansiId,
+      },
+    ]);
+    if (!formHeader.keperluan.trim() && k.uraian) {
+      setFormHeader((prev) => ({ ...prev, keperluan: k.uraian }));
+    }
     setShowRekeningModal(false);
   }
 
@@ -1373,6 +1439,21 @@ export default function SppManagementView({
         r.nm_rek6.toLowerCase().includes(q)
     );
   }, [rekeningRefList, searchRekening, jenisSpp]);
+
+  const filteredKwitansiLs = useMemo(() => {
+    if (!searchRekening.trim()) return kwitansiLsList;
+    const q = searchRekening.toLowerCase();
+    return kwitansiLsList.filter(
+      (k) =>
+        k.nomor.toLowerCase().includes(q) ||
+        k.uraian.toLowerCase().includes(q) ||
+        k.kd_sub_kegiatan.toLowerCase().includes(q) ||
+        k.nm_sub_kegiatan.toLowerCase().includes(q) ||
+        k.kd_rek6.toLowerCase().includes(q) ||
+        k.nm_rek6.toLowerCase().includes(q) ||
+        (k.penerimaNama && k.penerimaNama.toLowerCase().includes(q))
+    );
+  }, [kwitansiLsList, searchRekening]);
 
   // Filter SPD Terbit Modal List
   const filteredSpdTerbit = useMemo(() => {
@@ -3008,10 +3089,14 @@ export default function SppManagementView({
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Pilih Rekening Belanja DPA
+                  {jenisSpp === "LS_BARANG_JASA"
+                    ? "Pilih Kuitansi SPJ (LS - Diajukan)"
+                    : "Pilih Rekening Belanja DPA"}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Daftar rekening belanja yang memiliki batas pagu SPD terbit
+                  {jenisSpp === "LS_BARANG_JASA"
+                    ? "Daftar kuitansi SPJ berstatus DIAJUKAN dengan jenis pembayaran LS"
+                    : "Daftar rekening belanja yang memiliki batas pagu SPD terbit"}
                 </p>
               </div>
               <button
@@ -3029,7 +3114,11 @@ export default function SppManagementView({
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Cari kegiatan, sub kegiatan, atau rekening belanja..."
+                  placeholder={
+                    jenisSpp === "LS_BARANG_JASA"
+                      ? "Cari nomor kuitansi, uraian, penerima, sub kegiatan, atau rekening..."
+                      : "Cari kegiatan, sub kegiatan, atau rekening belanja..."
+                  }
                   value={searchRekening}
                   onChange={(e) => setSearchRekening(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#88131A]/20 focus:border-[#88131A]"
@@ -3037,12 +3126,90 @@ export default function SppManagementView({
               </div>
             </div>
 
-            {/* List Rekening */}
+            {/* List Rekening / Kuitansi LS */}
             <div className="p-4 overflow-y-auto flex-1 divide-y divide-slate-100">
               {loadingRekeningRef ? (
                 <div className="py-12 text-center text-xs text-slate-400">
-                  Memeriksa pagu DPA dan akumulasi SPD...
+                  {jenisSpp === "LS_BARANG_JASA"
+                    ? "Memuat daftar kuitansi SPJ (LS - Diajukan)..."
+                    : "Memeriksa pagu DPA dan akumulasi SPD..."}
                 </div>
+              ) : jenisSpp === "LS_BARANG_JASA" ? (
+                filteredKwitansiLs.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-slate-400">
+                    Tidak ada kuitansi SPJ berstatus DIAJUKAN dengan jenis pembayaran LS untuk OPD ini.
+                  </div>
+                ) : (
+                  filteredKwitansiLs.map((k) => {
+                    const isAvailable = k.sisaSpd > 0;
+                    return (
+                      <div
+                        key={k.kwitansiId}
+                        className="py-3 px-2 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50 rounded-xl transition-colors"
+                      >
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                              {k.nomor}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-500">
+                              {k.tanggal}
+                            </span>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                              LS • DIAJUKAN
+                            </span>
+                            {k.penerimaNama && (
+                              <span className="text-[11px] font-semibold text-slate-700">
+                                • {k.penerimaNama}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                              {k.kd_sub_kegiatan}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800 truncate">
+                              {k.nm_sub_kegiatan}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11px] font-extrabold text-[#88131A]">
+                              {k.kd_rek6}
+                            </span>
+                            <span className="text-xs text-slate-700 font-medium truncate">
+                              {k.nm_rek6}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 line-clamp-1">
+                            {k.uraian}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 pt-0.5">
+                            <span className="font-bold text-slate-900">
+                              Nilai Kuitansi: {formatRupiah(k.nilai)}
+                            </span>
+                            <span
+                              className={`font-bold ${
+                                isAvailable ? "text-emerald-700" : "text-red-600"
+                              }`}
+                            >
+                              Sisa SPD: {formatRupiah(k.sisaSpd)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 flex items-center justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectKwitansiLs(k)}
+                            className="px-3 py-1.5 bg-[#5E0E14] hover:bg-[#46090E] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Pilih Kuitansi
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )
               ) : filteredRekeningRef.length === 0 ? (
                 <div className="py-12 text-center text-xs text-slate-400">
                   Tidak ada rekening belanja yang ditemukan untuk OPD ini.

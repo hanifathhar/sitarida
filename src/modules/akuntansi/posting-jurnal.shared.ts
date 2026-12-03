@@ -6,7 +6,9 @@ export type JenisJurnal =
   | "penerimaan"
   | "sp2d"
   | "spj"
-  | "setor-sisa-kas";
+  | "setor-sisa-kas"
+  | "penerimaan-barang"
+  | "penerimaan-aset";
 
 export interface SumberJurnalItem {
   id: string;
@@ -38,6 +40,8 @@ const JENIS_TO_PERM: Record<JenisJurnal, string> = {
   sp2d: "menu:akuntansi:jurnal-sp2d",
   spj: "menu:akuntansi:jurnal-spj",
   "setor-sisa-kas": "menu:akuntansi:jurnal-setor-sisa",
+  "penerimaan-barang": "menu:akuntansi:jurnal-penerimaan-barang",
+  "penerimaan-aset": "menu:akuntansi:jurnal-penerimaan-aset",
 };
 
 export function isAkuntansiAuthorized(

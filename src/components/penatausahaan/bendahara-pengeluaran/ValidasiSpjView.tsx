@@ -282,9 +282,9 @@ function ValidasiSpjContent({
         type: "success",
         text:
           action === "BYPASS_CAIR"
-            ? `Bypass Pencairan berhasil: ${ids.length} Kuitansi diset Cair = 1 & DISETUJUI pada database lokal.`
+            ? `Bypass Pencairan berhasil: ${ids.length} & DISETUJUI`
             : action === "BATAL_CAIR"
-              ? `Pembatalan Cair berhasil: ${ids.length} Kuitansi dikembalikan ke status DIAJUKAN & Cair = 0.`
+              ? `Pembatalan Cair berhasil: ${ids.length} Kuitansi dikembalikan ke status DIAJUKAN`
               : action === "DISETUJUI"
                 ? `${ids.length} Kuitansi SPJ berhasil divalidasi / disetujui.`
                 : action === "DITOLAK"
@@ -726,7 +726,7 @@ function ValidasiSpjContent({
                     setBypassCatatan("");
                     setShowBypassModal(true);
                   }}
-                  title="Bypass Pencairan (Khusus Superadmin): Set Cair = 1 & DISETUJUI di database lokal"
+                  title="Bypass Pencairan"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50"
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
@@ -749,7 +749,7 @@ function ValidasiSpjContent({
                       handleAction(selectedIds, "BATAL_CAIR");
                     }
                   }}
-                  title="Pembatalan Cair (Khusus Superadmin - selama belum DIBUKUKAN): Kembalikan ke DIAJUKAN & Cair = 0"
+                  title="Pembatalan Cair"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ShieldOff className="w-3.5 h-3.5" />
@@ -981,7 +981,7 @@ function ValidasiSpjContent({
                                 setShowBypassModal(true);
                               }}
                               className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Bypass Pencairan (Khusus Superadmin - Database Lokal)"
+                              title="Bypass Pencairan"
                             >
                               <ShieldAlert className="w-4 h-4" />
                             </button>
@@ -1001,7 +1001,7 @@ function ValidasiSpjContent({
                                 }
                               }}
                               className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Pembatalan Cair (Khusus Superadmin - Kembalikan ke DIAJUKAN)"
+                              title="Pembatalan Cair"
                             >
                               <ShieldOff className="w-4 h-4" />
                             </button>

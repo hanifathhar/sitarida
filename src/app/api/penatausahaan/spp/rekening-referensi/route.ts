@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import {
   getRekeningReferensiForSpp,
+  getKwitansiLsForSpp,
   getPenetapanUpForSpp,
   getSpdTerbitList,
   getPetugasPenandatanganByOpd,
@@ -81,6 +82,23 @@ export async function GET(req: NextRequest) {
         );
       }
       const data = await getSpdTerbitList({
+        tahunAnggaran,
+        kd_skpd,
+        kd_unit,
+        excludeSppId,
+      });
+      return NextResponse.json({ success: true, data });
+    }
+
+    // 3.5 Kuitansi SPJ status DIAJUKAN jenis LS (khusus SPP-LS Barang & Jasa)
+    if (type === "kwitansi-ls") {
+      if (!kd_skpd) {
+        return NextResponse.json(
+          { success: false, error: "Parameter kd_skpd wajib disertakan" },
+          { status: 400 }
+        );
+      }
+      const data = await getKwitansiLsForSpp({
         tahunAnggaran,
         kd_skpd,
         kd_unit,

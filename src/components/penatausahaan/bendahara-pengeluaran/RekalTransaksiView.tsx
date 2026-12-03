@@ -1016,6 +1016,7 @@ function RekalTransaksiContent({
 
     const sp2dIn = emptyBuckets();
     const pengembalianIn = emptyBuckets();
+    const pengembalianBelanjaBuckets = emptyBuckets();
     const pajakIn = {
       PPN: emptyBuckets(),
       PPH21: emptyBuckets(),
@@ -1060,6 +1061,26 @@ function RekalTransaksiContent({
         if (jns === "BELANJA") {
           if (terima > 0) addBucket(pengembalianIn, "UP", isLalu, terima);
           if (keluar > 0) addBucket(setorPengembalianOut, "UP", isLalu, keluar);
+          if (kdRek.startsWith("5")) {
+            const val = terima > 0 ? terima : keluar;
+            if (val > 0) {
+              const sub = d.kd_sub_kegiatan || "-";
+              const rek = d.kd_rek6 || "-";
+              const key = `${sub}__${rek}`;
+              const cur = spjMap.get(key) || emptyBuckets();
+              addBucket(cur, "UP", isLalu, -val);
+              spjMap.set(key, cur);
+              addBucket(pengembalianBelanjaBuckets, "UP", isLalu, val);
+              if (!spjMetaMap.has(key)) {
+                spjMetaMap.set(key, {
+                  kd_sub_kegiatan: sub,
+                  nm_sub_kegiatan: d.nm_sub_kegiatan || "-",
+                  kd_rek6: rek,
+                  nm_rek6: d.nm_rek6 || "-",
+                });
+              }
+            }
+          }
           continue;
         }
         // Setor Sisa Kas (trhkasin UP/GU/TU) menggunakan rekening kas (bukan rekening belanja 5.x)
@@ -1306,6 +1327,7 @@ function RekalTransaksiContent({
 
     const totalPengeluaranBuckets = [
       totalSpjBelanja,
+      pengembalianBelanjaBuckets,
       pajakOut.PPN,
       pajakOut.PPH21,
       pajakOut.PPH22,
@@ -1679,6 +1701,16 @@ function RekalTransaksiContent({
       return (Number(d.keluar) || 0) > 0;
     };
 
+    const isPengembalianBelanjaRow = (d: any, h: any) => {
+      const kdRek = String(d.kd_rek6 || "");
+      const jns = String(d.jenis_beban || h.jenis_beban || "").toUpperCase();
+      if (!kdRek.startsWith("5")) return false;
+      if (jns !== "BELANJA") return false;
+      if (cfgSubKegiatan && d.kd_sub_kegiatan !== cfgSubKegiatan) return false;
+      if (cfgRek6 && kdRek !== cfgRek6) return false;
+      return (Number(d.terima) || Number(d.keluar) || 0) > 0;
+    };
+
     const isLsJenis = (jns: string) =>
       String(jns || "").toUpperCase().includes("LS");
 
@@ -1689,11 +1721,15 @@ function RekalTransaksiContent({
       for (const h of dataList) {
         if (Number(h.bulan) < cfgBulan) {
           for (const d of h.rincian || []) {
-            if (!isBelanjaRow(d, h)) continue;
-            const val = Number(d.keluar) || 0;
-            const jns = String(d.jenis_beban || h.jenis_beban || "");
-            if (isLsJenis(jns)) lsLalu += val;
-            else upLalu += val;
+            if (isBelanjaRow(d, h)) {
+              const val = Number(d.keluar) || 0;
+              const jns = String(d.jenis_beban || h.jenis_beban || "");
+              if (isLsJenis(jns)) lsLalu += val;
+              else upLalu += val;
+            } else if (isPengembalianBelanjaRow(d, h)) {
+              const val = Number(d.terima) || Number(d.keluar) || 0;
+              upLalu -= val;
+            }
           }
         }
       }
@@ -1706,23 +1742,36 @@ function RekalTransaksiContent({
       uraian: string;
       ls: number;
       up: number;
+      isPengembalian?: boolean;
     }> = [];
 
     for (const h of dataList) {
       if (cfgBulan > 0 && Number(h.bulan) !== cfgBulan) continue;
       for (const d of h.rincian || []) {
-        if (!isBelanjaRow(d, h)) continue;
-        const val = Number(d.keluar) || 0;
-        const jns = String(d.jenis_beban || h.jenis_beban || "");
-        const ls = isLsJenis(jns) ? val : 0;
-        const up = isLsJenis(jns) ? 0 : val;
-        detailRows.push({
-          no_bukti: d.no_bukti || h.no_bukti || "-",
-          tgl_bukti: d.tgl_bukti || h.tgl_bukti,
-          uraian: d.keterangan || h.keterangan || d.nm_rek6 || "-",
-          ls,
-          up,
-        });
+        if (isBelanjaRow(d, h)) {
+          const val = Number(d.keluar) || 0;
+          const jns = String(d.jenis_beban || h.jenis_beban || "");
+          const ls = isLsJenis(jns) ? val : 0;
+          const up = isLsJenis(jns) ? 0 : val;
+          detailRows.push({
+            no_bukti: d.no_bukti || h.no_bukti || "-",
+            tgl_bukti: d.tgl_bukti || h.tgl_bukti,
+            uraian: d.keterangan || h.keterangan || d.nm_rek6 || "-",
+            ls,
+            up,
+          });
+        } else if (isPengembalianBelanjaRow(d, h)) {
+          const val = Number(d.terima) || Number(d.keluar) || 0;
+          const ket = d.keterangan || h.keterangan || d.nm_rek6 || "-";
+          detailRows.push({
+            no_bukti: d.no_bukti || h.no_bukti || "-",
+            tgl_bukti: d.tgl_bukti || h.tgl_bukti,
+            uraian: `[Pengembalian Belanja] ${ket}`,
+            ls: 0,
+            up: -val,
+            isPengembalian: true,
+          });
+        }
       }
     }
 
@@ -1748,7 +1797,7 @@ function RekalTransaksiContent({
           })
           : "-";
         return `
-          <tr>
+          <tr${r.isPengembalian ? ' style="color:#b91c1c;font-style:italic;"' : ""}>
             <td class="text-center font-mono">${r.no_bukti}</td>
             <td class="text-center">${tglStr}</td>
             <td>${r.uraian}</td>

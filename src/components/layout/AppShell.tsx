@@ -123,6 +123,8 @@ const PAGE_TITLES: Record<string, string> = {
   "/akuntansi/posting-jurnal/sp2d": "POSTING JURNAL SP2D",
   "/akuntansi/posting-jurnal/spj": "POSTING JURNAL SPJ UP/GU/TU",
   "/akuntansi/posting-jurnal/setor-sisa-kas": "POSTING JURNAL SETOR SISA KAS / PENGEMBALIAN",
+  "/akuntansi/posting-jurnal/penerimaan-barang": "POSTING JURNAL PENERIMAAN BARANG",
+  "/akuntansi/posting-jurnal/penerimaan-aset": "POSTING JURNAL PENERIMAAN ASET",
   "/akuntansi/jurnal-penyesuaian": "JURNAL PENYESUAIAN",
   "/akuntansi/buku-besar": "BUKU BESAR",
   "/akuntansi/saldo-awal": "INPUT SALDO AWAL",
@@ -616,6 +618,16 @@ export default function AppShell({
       label: "Jurnal Setor Sisa Kas/Pengembalian",
       href: "/akuntansi/posting-jurnal/setor-sisa-kas",
       perm: "menu:akuntansi:jurnal-setor-sisa",
+    },
+    {
+      label: "Jurnal Penerimaan Barang",
+      href: "/akuntansi/posting-jurnal/penerimaan-barang",
+      perm: "menu:akuntansi:jurnal-penerimaan-barang",
+    },
+    {
+      label: "Jurnal Penerimaan Aset",
+      href: "/akuntansi/posting-jurnal/penerimaan-aset",
+      perm: "menu:akuntansi:jurnal-penerimaan-aset",
     },
   ].filter(
     (m) =>

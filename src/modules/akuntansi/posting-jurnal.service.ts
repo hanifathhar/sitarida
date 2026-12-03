@@ -11,6 +11,8 @@ import { listSumberJurnalPenerimaan } from "./posting-jurnal-penerimaan.service"
 import { listSumberJurnalSp2d } from "./posting-jurnal-sp2d.service";
 import { listSumberJurnalSpj } from "./posting-jurnal-spj.service";
 import { listSumberJurnalSetorSisa } from "./posting-jurnal-setor-sisa.service";
+import { listSumberJurnalPenerimaanBarang } from "./posting-jurnal-penerimaan-barang.service";
+import { listSumberJurnalPenerimaanAset } from "./posting-jurnal-penerimaan-aset.service";
 
 export type { JenisJurnal, SumberJurnalItem } from "./posting-jurnal.shared";
 export {
@@ -38,6 +40,14 @@ export {
   postJurnalSetorSisa,
   unpostJurnalSetorSisa,
 } from "./posting-jurnal-setor-sisa.service";
+export {
+  postJurnalPenerimaanBarang,
+  unpostJurnalPenerimaanBarang,
+} from "./posting-jurnal-penerimaan-barang.service";
+export {
+  postJurnalPenerimaanAset,
+  unpostJurnalPenerimaanAset,
+} from "./posting-jurnal-penerimaan-aset.service";
 
 export async function listSumberJurnal(
   session: SessionPayload,
@@ -75,6 +85,10 @@ export async function listSumberJurnal(
     items = await listSumberJurnalSpj(filterParams);
   } else if (jenis === "setor-sisa-kas") {
     items = await listSumberJurnalSetorSisa(filterParams);
+  } else if (jenis === "penerimaan-barang") {
+    items = await listSumberJurnalPenerimaanBarang(filterParams);
+  } else if (jenis === "penerimaan-aset") {
+    items = await listSumberJurnalPenerimaanAset(filterParams);
   }
 
   if (search && search.trim()) {
@@ -132,6 +146,10 @@ export async function getDetailJurnal(
     noVoucher = `${(sp2d?.no_terima || params.nomor).trim()}/2`;
   } else if (params.jenis === "spj" || params.jenis === "setor-sisa-kas") {
     noVoucher = `${params.nomor.trim()}/6`;
+  } else if (params.jenis === "penerimaan-barang") {
+    noVoucher = `${params.nomor.trim()}/12`;
+  } else if (params.jenis === "penerimaan-aset") {
+    noVoucher = `${params.nomor.trim()}/13`;
   }
 
   const noVouchersToFetch = [noVoucher];

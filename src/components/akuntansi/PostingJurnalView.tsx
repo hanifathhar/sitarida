@@ -129,7 +129,9 @@ function PostingJurnalContent({
     jenis === "penerimaan" ||
     jenis === "sp2d" ||
     jenis === "spj" ||
-    jenis === "setor-sisa-kas";
+    jenis === "setor-sisa-kas" ||
+    jenis === "penerimaan-barang" ||
+    jenis === "penerimaan-aset";
 
   const tahunAnggaran = (scopeData?.session as any)?.tahunAnggaran || 2026;
 
