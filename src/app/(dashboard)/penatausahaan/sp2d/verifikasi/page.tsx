@@ -492,11 +492,6 @@ export default function VerifikasiSp2dPage() {
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
                                 {sp2d.uraian}
                               </span>
-                              {sp2d.uraian && (
-                                <span className="text-[10px] font-semibold text-rose-700 line-clamp-2 max-w-[180px]">
-                                  {sp2d.uraian}
-                                </span>
-                              )}
                             </div>
                           );
                         }
@@ -543,13 +538,6 @@ export default function VerifikasiSp2dPage() {
                                   <RotateCcw className="w-3.5 h-3.5" />
                                 </button>
                               )}
-                            <button
-                              onClick={() => setPrintData(sp2d as any)}
-                              className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                              title="Cetak SP2D"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
                           </div>
                         );
                       })()}
