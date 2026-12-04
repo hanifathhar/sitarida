@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getCmsDbPool } from "@/lib/cms-db";
 import { SessionPayload } from "@/lib/session";
 import { getPetugasPenandatanganByOpd } from "./spp.service";
 
@@ -183,6 +184,23 @@ export async function getSpmList(params: {
     orderBy: [{ tgl_spm: "desc" }, { createdAt: "desc" }],
   });
 
+  const spmIds = rawList.map((r) => r.id);
+  const rekStatusRows =
+    spmIds.length > 0
+      ? await prisma.$queryRawUnsafe<
+          Array<{ id: string; status_rekening: string | null; uraian: string | null }>
+        >(
+          `SELECT id, status_rekening, uraian FROM trhspm WHERE id = ANY($1::text[])`,
+          spmIds
+        )
+      : [];
+  const rekStatusMap = new Map(
+    rekStatusRows.map((rs) => [
+      rs.id,
+      { status_rekening: rs.status_rekening || null, uraian: rs.uraian || null },
+    ])
+  );
+
   let totalNilaiBruto = 0;
   let totalPotongan = 0;
   let totalNilaiBersih = 0;
@@ -235,6 +253,8 @@ export async function getSpmList(params: {
       paKpaNama: r.paKpaNama,
       paKpaNip: r.paKpaNip,
       status: isLockedBySp2d ? "TELAH DIBUAT SP2D" : r.status,
+      status_rekening: rekStatusMap.get(r.id)?.status_rekening || null,
+      uraian: rekStatusMap.get(r.id)?.uraian || null,
       keterangan: r.keterangan,
       rekeningCount: r.spp?._count.rincian || 0,
       potonganCount: r._count.potongan || 0,
@@ -249,12 +269,174 @@ export async function getSpmList(params: {
     };
   });
 
+  try {
+    await pullCmsWebSpmStatusToLocal(items);
+  } catch (err) {
+    console.warn("Gagal sinkronisasi real-time TrxSPM CMS_WEB pada daftar SPM:", err);
+  }
+
   return {
     totalItems: items.length,
     totalNilaiBruto,
     totalPotongan,
     totalNilaiBersih,
     items,
+  };
+}
+
+/**
+ * Sinkronisasi real-time Status dan Uraian dari CMS_WEB (tabel TrxSPM)
+ * ke tabel lokal trhspm (status_rekening dan uraian)
+ */
+export async function pullCmsWebSpmStatusToLocal(
+  spmList: Array<{
+    id: string;
+    no_spm: string;
+    status_rekening?: string | null;
+    uraian?: string | null;
+  }>
+) {
+  if (!spmList || spmList.length === 0) return;
+
+  const noSpmList = Array.from(
+    new Set(spmList.map((s) => (s.no_spm || "").trim()).filter(Boolean))
+  );
+  if (noSpmList.length === 0) return;
+
+  const cmsPool = await getCmsDbPool();
+  const placeholders = noSpmList.map(() => "?").join(", ");
+  const [rows] = await cmsPool.query<any[]>(
+    `SELECT No_SPM, Status, Uraian FROM TrxSPM WHERE No_SPM IN (${placeholders})`,
+    noSpmList
+  );
+
+  if (!Array.isArray(rows) || rows.length === 0) return;
+
+  const cmsMap = new Map<string, { status: string; uraian: string | null }>();
+  for (const r of rows) {
+    const key = String(r.No_SPM || "").trim();
+    if (!key) continue;
+    const status =
+      r.Status !== null && r.Status !== undefined ? String(r.Status).trim() : "";
+    const uraian =
+      r.Uraian !== null && r.Uraian !== undefined && String(r.Uraian).trim() !== ""
+        ? String(r.Uraian).trim()
+        : null;
+    cmsMap.set(key, { status, uraian });
+  }
+
+  for (const doc of spmList) {
+    const key = (doc.no_spm || "").trim();
+    const cmsItem = cmsMap.get(key);
+    if (!cmsItem) continue;
+
+    const targetStatusRekening =
+      cmsItem.status !== "" ? cmsItem.status : doc.status_rekening || "TERKIRIM";
+    const targetUraian = cmsItem.uraian;
+
+    if (
+      targetStatusRekening !== (doc.status_rekening || null) ||
+      targetUraian !== (doc.uraian || null)
+    ) {
+      await prisma.$executeRawUnsafe(
+        `UPDATE trhspm
+         SET status_rekening = $1, uraian = $2, "updatedAt" = NOW()
+         WHERE id = $3`,
+        targetStatusRekening,
+        targetUraian,
+        doc.id
+      );
+      doc.status_rekening = targetStatusRekening;
+      doc.uraian = targetUraian;
+    }
+  }
+}
+
+/**
+ * Mengirim data SPM ke database CMS_WEB tabel TrxSPM untuk validasi rekening
+ */
+export async function validateRekeningSpmToCms(id: string) {
+  const spm = await prisma.trhspm.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      tahunAnggaran: true,
+      no_spm: true,
+      nama_penerima: true,
+      bank_penerima: true,
+      rek_penerima: true,
+      nm_skpd: true,
+      nm_unit: true,
+    },
+  });
+
+  if (!spm) {
+    throw new Error("Dokumen SPM tidak ditemukan.");
+  }
+
+  const penerima = (spm.nama_penerima || "").trim();
+  const nmbank = (spm.bank_penerima || "").trim();
+  const noRek = (spm.rek_penerima || "").trim();
+
+  if (!penerima || !nmbank || !noRek) {
+    throw new Error(
+      "Nama Penerima, Bank Penerima, dan Nomor Rekening Penerima wajib diisi sebelum validasi rekening."
+    );
+  }
+
+  const tahun = String(spm.tahunAnggaran);
+  const nomor = spm.no_spm.trim();
+  const nmskpd = (spm.nm_skpd || "").trim();
+  const nmunit = (spm.nm_unit || spm.nm_skpd || "").trim();
+
+  const now = new Date();
+  const wibDate = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const dateCreate = wibDate.toISOString().slice(0, 19).replace("T", " ");
+
+  const cmsPool = await getCmsDbPool();
+  const [existingRows] = await cmsPool.query<any[]>(
+    `SELECT No_SPM, Status, Uraian FROM TrxSPM WHERE No_SPM = ? LIMIT 1`,
+    [nomor]
+  );
+
+  if (Array.isArray(existingRows) && existingRows.length > 0) {
+    await cmsPool.execute(
+      `UPDATE TrxSPM
+       SET Tahun = ?, Nm_Penerima = ?, Bank_Penerima = ?, Rek_Penerima = ?,
+           Status = '', DateCreate = ?, Uraian = '', Nm_Unit = ?, Nm_Sub_Unit = ?
+       WHERE No_SPM = ?`,
+      [tahun, penerima, nmbank, noRek, dateCreate, nmskpd, nmunit, nomor]
+    );
+    await prisma.$executeRawUnsafe(
+      `UPDATE trhspm
+       SET status_rekening = 'TERKIRIM', uraian = NULL, "updatedAt" = NOW()
+       WHERE id = $1`,
+      spm.id
+    );
+    return {
+      status_rekening: "TERKIRIM",
+      uraian: null,
+      message: `Data SPM "${nomor}" berhasil dikirim ulang dan menimpa data pada CMS_WEB (TrxSPM).`,
+    };
+  }
+
+  await cmsPool.execute(
+    `INSERT INTO TrxSPM (Tahun, No_SPM, Nm_Penerima, Bank_Penerima, Rek_Penerima, Status, DateCreate, Uraian, Nm_Unit, Nm_Sub_Unit)
+     VALUES (?, ?, ?, ?, ?, '', ?, '', ?, ?)`,
+    [tahun, nomor, penerima, nmbank, noRek, dateCreate, nmskpd, nmunit]
+  );
+
+  await prisma.$executeRawUnsafe(
+    `UPDATE trhspm
+     SET status_rekening = 'TERKIRIM', uraian = NULL, "updatedAt" = NOW()
+     WHERE id = $1`,
+    spm.id
+  );
+
+  return {
+    status_rekening: "TERKIRIM",
+    uraian: null,
+    message: `Data SPM "${nomor}" berhasil dikirim ke CMS_WEB (TrxSPM) untuk validasi rekening.`,
   };
 }
 
@@ -352,7 +534,11 @@ export async function getSpmDetail(id: string) {
   const activeSp2d = spm.sp2dList?.[0];
   const isLockedBySp2d = spm.status === "TELAH DIBUAT SP2D" || Boolean(activeSp2d);
 
-  return {
+  const rekStatusRows = await prisma.$queryRawUnsafe<
+    Array<{ status_rekening: string | null; uraian: string | null }>
+  >(`SELECT status_rekening, uraian FROM trhspm WHERE id = $1 LIMIT 1`, id);
+
+  const detailObj = {
     ...spm,
     tgl_spm: spm.tgl_spm.toISOString().split("T")[0],
     tgl_spp: spm.tgl_spp ? spm.tgl_spp.toISOString().split("T")[0] : null,
@@ -364,6 +550,8 @@ export async function getSpmDetail(id: string) {
     kasubagNip,
     kasubagJabatan,
     status: isLockedBySp2d ? "TELAH DIBUAT SP2D" : spm.status,
+    status_rekening: rekStatusRows[0]?.status_rekening || null,
+    uraian: rekStatusRows[0]?.uraian || null,
     isUsedBySp2d: isLockedBySp2d,
     usedSp2dNo: activeSp2d?.no_sp2d || null,
     usedSp2dDate: activeSp2d?.tgl_sp2d
@@ -373,6 +561,14 @@ export async function getSpmDetail(id: string) {
     rincian: rincianBelanja,
     potongan: potonganList,
   };
+
+  try {
+    await pullCmsWebSpmStatusToLocal([detailObj]);
+  } catch (err) {
+    console.warn("Gagal sinkronisasi real-time TrxSPM CMS_WEB pada detail SPM:", err);
+  }
+
+  return detailObj;
 }
 
 export async function getNextSpmSequence(params: {
@@ -909,6 +1105,11 @@ export async function saveSpm(data: SaveSpmPayload, userNama?: string) {
           keterangan: p.keterangan || null,
         })),
       });
+      await tx.$executeRawUnsafe(
+        `UPDATE trspmpot SET no_spm = $1 WHERE "spmId" = $2`,
+        header.no_spm,
+        header.id
+      );
     }
 
     // Update status SPP menjadi "TELAH DIBUAT SPM" dan kunci dokumen
@@ -956,6 +1157,7 @@ export async function deleteSpm(id: string) {
     where: { id },
     select: {
       id: true,
+      no_spm: true,
       status: true,
       sppId: true,
       no_spp: true,
@@ -988,7 +1190,7 @@ export async function deleteSpm(id: string) {
     );
   }
 
-  return await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const res = await tx.trhspm.delete({
       where: { id },
     });
@@ -1020,6 +1222,18 @@ export async function deleteSpm(id: string) {
 
     return res;
   });
+
+  // Hapus data terkait di CMS_WEB tabel TrxSPM
+  try {
+    const cmsPool = await getCmsDbPool();
+    await cmsPool.execute(`DELETE FROM TrxSPM WHERE No_SPM = ?`, [
+      existing.no_spm.trim(),
+    ]);
+  } catch (err) {
+    console.warn("Gagal menghapus data TrxSPM di CMS_WEB saat hapus SPM:", err);
+  }
+
+  return result;
 }
 
 /**

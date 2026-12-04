@@ -102,6 +102,14 @@ interface Sp2dItem {
   keterangan?: string | null;
 }
 
+function getTodayStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export default function Sp2dManagementView() {
   // Navigation Steps: 1: Daftar SP2D (Tampilan Awal Langsung) -> 2: Form SP2D
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
@@ -118,6 +126,8 @@ export default function Sp2dManagementView() {
   const [sp2dList, setSp2dList] = useState<Sp2dItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [searchSp2d, setSearchSp2d] = useState("");
+  const [startDate, setStartDate] = useState<string>(getTodayStr);
+  const [endDate, setEndDate] = useState<string>(getTodayStr);
   const [selectedFilterOpd, setSelectedFilterOpd] = useState<string>("ALL");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [filterJenis, setFilterJenis] = useState<string>("ALL");
@@ -656,12 +666,20 @@ export default function Sp2dManagementView() {
     });
   }, [spmTerbitList, filterSpmModalOpd, filterSpmModalJenis, searchSpmModal]);
 
+  const filteredSp2dList = useMemo(() => {
+    return sp2dList.filter((s) => {
+      if (startDate && s.tgl_sp2d < startDate) return false;
+      if (endDate && s.tgl_sp2d > endDate) return false;
+      return true;
+    });
+  }, [sp2dList, startDate, endDate]);
+
   // Pagination SP2D
-  const totalPages = Math.ceil(sp2dList.length / pageSize) || 1;
+  const totalPages = Math.ceil(filteredSp2dList.length / pageSize) || 1;
   const paginatedList = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return sp2dList.slice(start, start + pageSize);
-  }, [sp2dList, currentPage, pageSize]);
+    return filteredSp2dList.slice(start, start + pageSize);
+  }, [filteredSp2dList, currentPage, pageSize]);
 
   if (loadingScope) {
     return (
@@ -707,76 +725,78 @@ export default function Sp2dManagementView() {
       {currentStep === 1 && (
         <div className="mx-auto max-w-7xl space-y-6">
           {/* Header & Action Button */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  <Landmark className="w-3.5 h-3.5" />
-                  Kuasa BUD / Bidang Perbendaharaan
-                </span>
-                <h2 className="text-xl font-bold text-slate-900 mt-2">
-                  Pembuatan Surat Perintah Pencairan Dana (SP2D)
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Daftar seluruh dokumen SP2D se-Kabupaten Tapanuli Selatan atas
-                  SPM yang telah diajukan oleh Perangkat Daerah (OPD).
-                </p>
-              </div>
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-[#5E0E14] via-[#7A121B] to-[#88131A] p-6 text-white">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-white/15 text-amber-200 border border-white/20 backdrop-blur-xs">
+                    <Landmark className="w-3.5 h-3.5" />
+                    Kuasa BUD / Bidang Perbendaharaan
+                  </span>
+                  <h2 className="text-xl font-black tracking-tight text-white mt-2.5">
+                    Pembuatan Surat Perintah Pencairan Dana (SP2D)
+                  </h2>
+                  <p className="text-xs text-rose-100/90 mt-1 max-w-2xl">
+                    Daftar seluruh dokumen SP2D se-Kabupaten Tapanuli Selatan atas
+                    SPM yang telah diajukan oleh Perangkat Daerah (OPD).
+                  </p>
+                </div>
 
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleCreateNewSp2d}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#5E0E14] hover:bg-[#46090E] text-white rounded-xl text-xs font-bold shadow-md transition cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Buat SP2D Baru</span>
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    onClick={handleCreateNewSp2d}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-rose-50 text-[#5E0E14] rounded-xl text-xs font-extrabold shadow-lg transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Buat SP2D Baru</span>
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Statistik Ringkas */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-5">
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
-                <div className="text-[11px] font-medium text-slate-500">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 p-5 bg-slate-50/70">
+              <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-slate-700">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Total SP2D Terbit
                 </div>
-                <div className="text-lg font-black text-slate-900 mt-1">
-                  {sp2dList.length}{" "}
+                <div className="text-xl font-black text-slate-900 mt-1.5 tabular-nums">
+                  {filteredSp2dList.length}{" "}
                   <span className="text-xs font-semibold text-slate-400">
                     Berkas
                   </span>
                 </div>
               </div>
 
-              <div className="p-3.5 bg-blue-50/50 rounded-xl border border-blue-200/60">
-                <div className="text-[11px] font-medium text-blue-800">
+              <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-blue-600">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
                   Total Bruto
                 </div>
-                <div className="text-lg font-black text-blue-900 mt-1">
+                <div className="text-lg font-black text-blue-950 mt-1.5 tabular-nums">
                   {formatRupiah(
-                    sp2dList.reduce((acc, curr) => acc + curr.nilai, 0)
+                    filteredSp2dList.reduce((acc, curr) => acc + curr.nilai, 0)
                   )}
                 </div>
               </div>
 
-              <div className="p-3.5 bg-amber-50/50 rounded-xl border border-amber-200/60">
-                <div className="text-[11px] font-medium text-amber-800">
+              <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-amber-500">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
                   Total Potongan
                 </div>
-                <div className="text-lg font-black text-amber-900 mt-1">
+                <div className="text-lg font-black text-amber-950 mt-1.5 tabular-nums">
                   {formatRupiah(
-                    sp2dList.reduce((acc, curr) => acc + curr.nilai_potongan, 0)
+                    filteredSp2dList.reduce((acc, curr) => acc + curr.nilai_potongan, 0)
                   )}
                 </div>
               </div>
 
-              <div className="p-3.5 bg-emerald-50/50 rounded-xl border border-emerald-200/60">
-                <div className="text-[11px] font-medium text-emerald-800">
+              <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-emerald-600">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                   Total Cair (Netto)
                 </div>
-                <div className="text-lg font-black text-emerald-900 mt-1">
+                <div className="text-lg font-black text-emerald-950 mt-1.5 tabular-nums">
                   {formatRupiah(
-                    sp2dList.reduce((acc, curr) => acc + curr.nilai_bersih, 0)
+                    filteredSp2dList.reduce((acc, curr) => acc + curr.nilai_bersih, 0)
                   )}
                 </div>
               </div>
@@ -784,7 +804,7 @@ export default function Sp2dManagementView() {
           </div>
 
           {/* Filter Bar Komprehensif */}
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
@@ -841,6 +861,47 @@ export default function Sp2dManagementView() {
                 <option value="DITOLAK">DITOLAK</option>
               </select>
 
+              <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                <span className="font-semibold">Dari:</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                <span className="font-semibold">s/d:</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+                />
+              </div>
+
+              {(startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartDate("");
+                    setEndDate("");
+                    setCurrentPage(1);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  title="Tampilkan semua tanggal"
+                >
+                  Semua Tgl
+                </button>
+              )}
+
               <button
                 onClick={loadSp2dList}
                 className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-sm hover:bg-slate-50 cursor-pointer"
@@ -858,12 +919,10 @@ export default function Sp2dManagementView() {
                 <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-3">No. SP2D & Tanggal</th>
-                    <th className="px-4 py-3">Perangkat Daerah (SKPD)</th>
-                    <th className="px-4 py-3">No. SPM (Sumber)</th>
-                    <th className="px-4 py-3">Keperluan / Penerima</th>
+                    <th className="px-4 py-3">No. SPM / Keperluan</th>
+                    <th className="px-4 py-3">Penerima</th>
                     <th className="px-4 py-3 text-right">Nilai Bruto</th>
                     <th className="px-4 py-3 text-right">Potongan</th>
-                    <th className="px-4 py-3 text-right">Nilai Bersih</th>
                     <th className="px-4 py-3 text-center">Status</th>
                     <th className="px-4 py-3 text-center">Aksi</th>
                   </tr>
@@ -913,15 +972,6 @@ export default function Sp2dManagementView() {
                           </div>
                         </td>
 
-                        <td className="px-4 py-3.5 max-w-[220px]">
-                          <span className="font-mono text-[10px] font-bold text-[#88131A] bg-red-50 border border-red-200/60 px-1.5 py-0.5 rounded">
-                            {sp2d.kd_skpd}
-                          </span>
-                          <div className="mt-1 font-semibold text-slate-800 line-clamp-2">
-                            {sp2d.nm_skpd}
-                          </div>
-                        </td>
-
                         <td className="px-4 py-3.5">
                           <span className="font-mono text-xs font-semibold text-rose-800">
                             {sp2d.no_spm}
@@ -931,15 +981,18 @@ export default function Sp2dManagementView() {
                               Tgl SPM: {sp2d.tgl_spm}
                             </div>
                           )}
-                        </td>
-
-                        <td className="max-w-xs px-4 py-3.5">
+                          <div className="mt-1 font-semibold text-slate-800 line-clamp-2">
+                            {sp2d.nm_skpd}
+                          </div>
                           <p className="line-clamp-2 text-xs text-slate-700">
                             {sp2d.keperluan}
                           </p>
+                        </td>
+
+                        <td className="max-w-xs px-4 py-3.5">
                           {sp2d.nama_penerima && (
                             <p className="mt-1 text-[11px] font-medium text-slate-500">
-                              Penerima: {sp2d.nama_penerima}
+                              {sp2d.nama_penerima} <br></br>{sp2d.bank_penerima} {sp2d.rek_penerima}
                             </p>
                           )}
                         </td>
@@ -952,32 +1005,21 @@ export default function Sp2dManagementView() {
                           {formatRupiah(sp2d.nilai_potongan)}
                         </td>
 
-                        <td className="px-4 py-3.5 text-right font-bold text-emerald-700">
-                          {formatRupiah(sp2d.nilai_bersih)}
-                        </td>
-
                         <td className="px-4 py-3.5 text-center">
-                          <div className="flex flex-col items-center gap-1">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${sp2d.status === "CAIR"
-                                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                : sp2d.status === "DISETUJUI"
-                                  ? "bg-blue-100 text-blue-800 border border-blue-200"
-                                  : sp2d.status === "DIVERIFIKASI"
-                                    ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
-                                    : sp2d.status === "DITOLAK"
-                                      ? "bg-rose-100 text-rose-800 border border-rose-200"
-                                      : "bg-slate-100 text-slate-800 border border-slate-200"
-                                }`}
-                            >
-                              {sp2d.status}
-                            </span>
-                            {sp2d.status_pembukuan === "SUDAH_DIBUKUKAN" && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
-                                Sudah Dibukukan
-                              </span>
-                            )}
-                          </div>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${sp2d.status === "CAIR"
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                              : sp2d.status === "DISETUJUI"
+                                ? "bg-green-100 text-green-800 border border-green-200"
+                                : sp2d.status === "DIVERIFIKASI"
+                                  ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
+                                  : sp2d.status === "DITOLAK"
+                                    ? "bg-rose-100 text-rose-800 border border-rose-200"
+                                    : "bg-slate-100 text-slate-800 border border-slate-200"
+                              }`}
+                          >
+                            {sp2d.status}
+                          </span>
                         </td>
 
                         <td className="px-4 py-3.5 text-center">
@@ -1721,7 +1763,7 @@ export default function Sp2dManagementView() {
                 onChange={(e) => setFilterSpmModalJenis(e.target.value)}
                 className="w-full sm:w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
               >
-                <option value="ALL">Semua Jenis SPM</option>
+                <option value="ALL">Semua Jenis</option>
                 <option value="UP">SPM-UP</option>
                 <option value="GU">SPM-GU</option>
                 <option value="TU">SPM-TU</option>

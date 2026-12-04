@@ -30,6 +30,7 @@ import {
   Receipt,
   FileCheck,
   Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { formatRupiah, terbilang } from "@/lib/utils";
 import ActionBanner, { ActionFeedback } from "@/components/ui/ActionBanner";
@@ -124,6 +125,8 @@ interface SpmHeaderItem {
   paKpaNama?: string | null;
   paKpaNip?: string | null;
   status: string;
+  status_rekening?: string | null;
+  uraian?: string | null;
   keterangan?: string | null;
   rekeningCount: number;
   potonganCount: number;
@@ -372,9 +375,9 @@ export default function SpmManagementView({
     }
   }, [currentStep, selectedOpd, selectedUnit, filterStatus, filterJenisSpm]);
 
-  async function loadSpmList() {
+  async function loadSpmList(silent: boolean = false) {
     if (!selectedOpd) return;
-    setLoadingList(true);
+    if (!silent) setLoadingList(true);
     try {
       const activeJenis = jenisSpm === "ALL" ? filterJenisSpm : jenisSpm;
       const params = new URLSearchParams({
@@ -398,23 +401,35 @@ export default function SpmManagementView({
       const json = await res.json();
       if (json.success && json.data) {
         setSpmList(json.data.items || []);
-        setCurrentPage(1);
-      } else {
+        if (!silent) setCurrentPage(1);
+      } else if (!silent) {
         setBanner({
           type: "error",
           message: json.error || "Gagal memuat daftar SPM.",
         });
       }
     } catch (err: any) {
-      console.error("Error loadSpmList:", err);
-      setBanner({
-        type: "error",
-        message: "Koneksi ke server bermasalah saat memuat daftar SPM.",
-      });
+      if (!silent) {
+        console.error("Error loadSpmList:", err);
+        setBanner({
+          type: "error",
+          message: "Koneksi ke server bermasalah saat memuat daftar SPM.",
+        });
+      }
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }
+
+  // Real-time background polling setiap 5 detik untuk sinkronisasi Status Rekening & Uraian dari CMS_WEB.TrxSPM
+  useEffect(() => {
+    if (currentStep !== 3 || !selectedOpd) return;
+    const timer = setInterval(() => {
+      void loadSpmList(true);
+    }, 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep, selectedOpd, selectedUnit, jenisSpm, filterJenisSpm, filterStatus, searchSpm, tahunAnggaran]);
 
   // Filter Units untuk OPD terpilih
   const availableUnits = useMemo(() => {
@@ -477,7 +492,11 @@ export default function SpmManagementView({
       const paddedNoUrut = String(seq).padStart(5, "0");
       const kdUnitTarget =
         unit?.kd_unit || availableUnits[0]?.kd_unit || opd.kd_skpd;
-      const jnsSpmCode = (targetJenis !== "ALL" ? targetJenis : "UP").replace(/_/g, "-");
+      const effectiveJenis = targetJenis !== "ALL" ? targetJenis : "UP";
+      const jnsSpmCode =
+        effectiveJenis === "LS_BARANG_JASA"
+          ? "LS-BJ"
+          : effectiveJenis.replace(/_/g, "-");
       return `900/${paddedNoUrut}/${kdUnitTarget}/SPM/${jnsSpmCode}/${tahunAnggaran}`;
     } catch {
       return `900/00001/${opd.kd_skpd}/SPM/${targetJenis}/${tahunAnggaran}`;
@@ -653,7 +672,10 @@ export default function SpmManagementView({
       .toUpperCase()
       .replace(/-/g, "_");
     setActiveFormJenisSpm(derivedJenis);
-    const jnsSpmCode = derivedJenis.replace(/_/g, "-");
+    const jnsSpmCode =
+      derivedJenis === "LS_BARANG_JASA"
+        ? "LS-BJ"
+        : derivedJenis.replace(/_/g, "-");
 
     // Ubah redaksi keperluan dari SPP ke SPM jika default
     let kep = spp.keperluan || "";
@@ -1116,6 +1138,54 @@ export default function SpmManagementView({
     }
   }
 
+  const [validatingRekeningId, setValidatingRekeningId] = useState<string | null>(null);
+
+  async function handleValidasiRekening(spmItem: SpmHeaderItem) {
+    if (
+      !spmItem.nama_penerima?.trim() ||
+      !spmItem.bank_penerima?.trim() ||
+      !spmItem.rek_penerima?.trim()
+    ) {
+      setBanner({
+        type: "error",
+        message:
+          "Nama Penerima, Bank Penerima, dan Nomor Rekening Penerima wajib diisi sebelum validasi rekening.",
+      });
+      return;
+    }
+
+    setValidatingRekeningId(spmItem.id);
+    setBanner(null);
+    try {
+      const res = await fetch(
+        `/api/penatausahaan/spm/${spmItem.id}/validasi-rekening`,
+        { method: "POST" }
+      );
+      const json = await res.json();
+      if (!json.success) {
+        setBanner({
+          type: "error",
+          message: json.error || "Gagal mengirim data validasi rekening ke CMS_WEB.",
+        });
+        return;
+      }
+      setBanner({
+        type: "success",
+        message:
+          json.message ||
+          `Data SPM "${spmItem.no_spm}" berhasil dikirim ke CMS_WEB.`,
+      });
+      await loadSpmList(true);
+    } catch {
+      setBanner({
+        type: "error",
+        message: "Gagal menghubungi server saat validasi rekening.",
+      });
+    } finally {
+      setValidatingRekeningId(null);
+    }
+  }
+
   // Paginated SPM List di Step 3
   const totalPages = Math.ceil(spmList.length / pageSize) || 1;
   const paginatedSpmList = useMemo(() => {
@@ -1557,7 +1627,7 @@ export default function SpmManagementView({
                 <option value="DITOLAK">DITOLAK</option>
               </select>
               <button
-                onClick={loadSpmList}
+                onClick={() => loadSpmList()}
                 className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-sm hover:bg-slate-50 cursor-pointer"
                 title="Refresh Daftar"
               >
@@ -1577,22 +1647,21 @@ export default function SpmManagementView({
                     <th className="px-4 py-3">Keperluan / Penerima</th>
                     <th className="px-4 py-3 text-right">Nilai Bruto</th>
                     <th className="px-4 py-3 text-right">Potongan</th>
-                    <th className="px-4 py-3 text-right">Nilai Bersih</th>
-                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-center">Status Rekening</th>
                     <th className="px-4 py-3 text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loadingList ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
                         <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-[#5E0E14] border-t-transparent" />
                         <p className="mt-2 text-xs">Memuat daftar SPM...</p>
                       </td>
                     </tr>
                   ) : paginatedSpmList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
                         <FileText className="mx-auto h-8 w-8 text-slate-300" />
                         <p className="mt-2 text-xs font-medium text-slate-500">
                           Belum ada dokumen {badgeLabel} yang terdaftar.
@@ -1618,11 +1687,36 @@ export default function SpmManagementView({
                               <span className="font-mono font-bold text-slate-900">
                                 {spm.no_spm}
                               </span>
-                              {spm.jenis_spm && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-[#88131A] border border-rose-200">
-                                  {spm.jenis_spm.replace(/_/g, " ")}
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                                {spm.jenis_spm && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-[#88131A] border border-rose-200">
+                                    {spm.jenis_spm.replace(/_/g, " ")}
+                                  </span>
+                                )}
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d
+                                    ? "bg-teal-100 text-teal-800 border border-teal-200"
+                                    : spm.status === "DISETUJUI"
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : spm.status === "DIAJUKAN"
+                                        ? "bg-blue-100 text-blue-800"
+                                        : spm.status === "DIVERIFIKASI"
+                                          ? "bg-purple-100 text-purple-800"
+                                          : spm.status === "DITOLAK"
+                                            ? "bg-rose-100 text-rose-800"
+                                            : "bg-slate-100 text-slate-700"
+                                    }`}
+                                >
+                                  {(spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d) && (
+                                    <Lock className="h-3 w-3 text-teal-700" />
+                                  )}
+                                  <span>
+                                    {spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d
+                                      ? "TERBIT SP2D"
+                                      : spm.status}
+                                  </span>
                                 </span>
-                              )}
+                              </div>
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                               <Calendar className="h-3 w-3" />
@@ -1665,34 +1759,37 @@ export default function SpmManagementView({
                             )}
                           </td>
 
-                          <td className="px-4 py-3.5 text-right font-bold text-emerald-700">
-                            {formatRupiah(spm.nilai_bersih)}
-                          </td>
-
                           <td className="px-4 py-3.5 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d
-                                ? "bg-teal-100 text-teal-800 border border-teal-200"
-                                : spm.status === "DISETUJUI"
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : spm.status === "DIAJUKAN"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : spm.status === "DIVERIFIKASI"
-                                      ? "bg-purple-100 text-purple-800"
-                                      : spm.status === "DITOLAK"
-                                        ? "bg-rose-100 text-rose-800"
-                                        : "bg-slate-100 text-slate-700"
-                                }`}
-                            >
-                              {(spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d) && (
-                                <Lock className="h-3 w-3 text-teal-700" />
-                              )}
-                              <span>
-                                {spm.status === "TELAH DIBUAT SP2D" || spm.isUsedBySp2d
-                                  ? "TERBIT SP2D"
-                                  : spm.status}
-                              </span>
-                            </span>
+                            <div className="flex flex-col items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={validatingRekeningId === spm.id}
+                                onClick={() => handleValidasiRekening(spm)}
+                                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10px] font-bold border transition cursor-pointer disabled:opacity-50 ${spm.status_rekening === "1"
+                                  ? "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200"
+                                  : spm.status_rekening === "2"
+                                    ? "bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200"
+                                    : spm.status_rekening === "0" ||
+                                      spm.status_rekening === "TERKIRIM"
+                                      ? "bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200"
+                                      : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200"
+                                  }`}
+                                title="Klik untuk Validasi Rekening"
+                              >
+                                <ShieldCheck className="h-3 w-3" />
+                                <span>
+                                  {validatingRekeningId === spm.id
+                                    ? "Mengirim..."
+                                    : spm.status_rekening === "1"
+                                      ? spm.uraian
+                                      : spm.status_rekening === "2"
+                                        ? spm.uraian
+                                        : spm.status_rekening === "0"
+                                          ? "Proses"
+                                          : spm.status_rekening || "Validasi Rekening"}
+                                </span>
+                              </button>
+                            </div>
                           </td>
 
                           <td className="px-4 py-3.5 text-center">

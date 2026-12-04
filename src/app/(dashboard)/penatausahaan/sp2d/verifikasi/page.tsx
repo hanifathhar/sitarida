@@ -14,6 +14,7 @@ import {
   Check,
   ShieldAlert,
   Layers,
+  Lock,
 } from "lucide-react";
 import { formatRupiah, terbilang } from "@/lib/utils";
 import ActionBanner, { ActionFeedback } from "@/components/ui/ActionBanner";
@@ -40,9 +41,19 @@ interface Sp2dItem {
   rek_penerima?: string | null;
   npwp_penerima?: string | null;
   status: string;
+  cair?: number;
+  uraian?: string | null;
   catatan_verifikasi?: string | null;
   verifikatorNama?: string | null;
   tgl_verifikasi?: string | null;
+}
+
+function getTodayStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 export default function VerifikasiSp2dPage() {
@@ -50,7 +61,9 @@ export default function VerifikasiSp2dPage() {
   const [isAuthorized, setIsAuthorized] = useState(true);
   const [sp2dList, setSp2dList] = useState<Sp2dItem[]>([]);
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("ALL");
+  const [startDate, setStartDate] = useState<string>(getTodayStr);
+  const [endDate, setEndDate] = useState<string>(getTodayStr);
+  const [filterStatus, setFilterStatus] = useState<string>("DRAFT");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -182,17 +195,20 @@ export default function VerifikasiSp2dPage() {
   }
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return sp2dList;
-    const q = search.toLowerCase();
-    return sp2dList.filter(
-      (s) =>
+    return sp2dList.filter((s) => {
+      if (startDate && s.tgl_sp2d < startDate) return false;
+      if (endDate && s.tgl_sp2d > endDate) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
         s.no_sp2d.toLowerCase().includes(q) ||
         s.no_spm.toLowerCase().includes(q) ||
         s.nm_skpd.toLowerCase().includes(q) ||
         s.keperluan.toLowerCase().includes(q) ||
         (s.nama_penerima || "").toLowerCase().includes(q)
-    );
-  }, [sp2dList, search]);
+      );
+    });
+  }, [sp2dList, search, startDate, endDate]);
 
   const totalPages = Math.ceil(filtered.length / pageSize) || 1;
   const paginated = useMemo(() => {
@@ -220,51 +236,155 @@ export default function VerifikasiSp2dPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <ActionBanner feedback={banner} onDismiss={() => setBanner(null)} />
 
-      {/* Header Halaman */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              Verifikasi & Pengesahan Surat Perintah Pencairan Dana (SP2D)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Pemeriksaan kesesuaian dokumen SPM dengan SPP (trdspp) serta potongan pajak (trspmpot) sebelum pengesahan oleh Kuasa BUD.
-            </p>
+      {/* Header Halaman & KPI */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div className="bg-gradient-to-r from-[#5E0E14] via-[#7A121B] to-[#88131A] p-6 text-white">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-white/15 text-amber-200 border border-white/20">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Kuasa BUD / Verifikator Perbendaharaan
+              </span>
+              <h2 className="text-xl font-black tracking-tight text-white mt-2.5">
+                Verifikasi & Pengesahan Surat Perintah Pencairan Dana (SP2D)
+              </h2>
+              <p className="text-xs text-rose-100/90 mt-1 max-w-2xl">
+                Pemeriksaan kesesuaian dokumen SPM dengan SPP (trdspp), potongan pajak (trspmpot), dan status pencairan bank sebelum pengesahan Kuasa BUD.
+              </p>
+            </div>
+            <button
+              onClick={loadList}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-xs font-extrabold text-[#5E0E14] shadow-lg cursor-pointer shrink-0 transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Segarkan</span>
+            </button>
           </div>
-          <button
-            onClick={loadList}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Segarkan</span>
-          </button>
+        </div>
+
+        {/* KPI Ringkas */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 p-5 bg-slate-50/70 border-b border-slate-200">
+          <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-slate-700">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Berkas Ditampilkan
+            </div>
+            <div className="text-xl font-black text-slate-900 mt-1.5 tabular-nums">
+              {filtered.length}{" "}
+              <span className="text-xs font-semibold text-slate-400">SP2D</span>
+            </div>
+          </div>
+
+          <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-blue-600">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+              Total Nilai Bersih
+            </div>
+            <div className="text-lg font-black text-blue-950 mt-1.5 tabular-nums">
+              {formatRupiah(
+                filtered.reduce((acc, s) => acc + (Number(s.nilai_bersih) || 0), 0)
+              )}
+            </div>
+          </div>
+
+          <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-emerald-600">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              Cair / Berhasil Tarik
+            </div>
+            <div className="text-xl font-black text-emerald-800 mt-1.5 tabular-nums">
+              {
+                filtered.filter((s) =>
+                  ["1", "3"].includes(String(s.cair ?? 0))
+                ).length
+              }{" "}
+              <span className="text-xs font-semibold text-emerald-600/70">
+                Berkas
+              </span>
+            </div>
+          </div>
+
+          <div className="p-4 bg-white rounded-xl border border-slate-200/80 shadow-xs border-l-4 border-l-amber-500">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+              Menunggu / Gagal
+            </div>
+            <div className="text-xl font-black text-amber-900 mt-1.5 tabular-nums">
+              {
+                filtered.filter(
+                  (s) => !["1", "3"].includes(String(s.cair ?? 0))
+                ).length
+              }{" "}
+              <span className="text-xs font-semibold text-amber-600/70">
+                Berkas
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Filter Bar */}
-        <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-80">
+        <div className="p-4 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative w-full lg:w-72">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Cari no SP2D, SKPD, SPM, penerima..."
               className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-4 text-xs shadow-sm focus:border-[#5E0E14] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span className="font-semibold">Dari:</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span className="font-semibold">s/d:</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+              />
+            </div>
+
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                title="Tampilkan semua tanggal"
+              >
+                Semua Tgl
+              </button>
+            )}
+
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
             >
+              <option value="DRAFT">Belum Disetujui</option>
+              <option value="DISETUJUI">DISETUJUI</option>
+              <option value="CAIR">CAIR</option>
               <option value="ALL">Semua Status</option>
-              <option value="DRAFT">DRAFT (Perlu Verifikasi)</option>
-              <option value="DIVERIFIKASI">DIVERIFIKASI</option>
-              <option value="DISETUJUI">DISETUJUI (Siap Cair)</option>
-              <option value="CAIR">CAIR (Telah Dibayar Bank)</option>
-              <option value="DITOLAK">DITOLAK</option>
             </select>
           </div>
         </div>
@@ -272,13 +392,14 @@ export default function VerifikasiSp2dPage() {
 
       {/* Tabel Verifikasi SP2D */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">No. SP2D & Tanggal</th>
-                <th className="px-4 py-3">SKPD / Unit</th>
-                <th className="px-4 py-3">No. SPM</th>
+                <th className="px-4 py-3">No. SPM/Uraian</th>
+                <th className="px-4 py-3">Penerima</th>
                 <th className="px-4 py-3 text-right">Nilai Bruto</th>
                 <th className="px-4 py-3 text-right">Nilai Bersih</th>
                 <th className="px-4 py-3 text-center">Status</th>
@@ -310,9 +431,6 @@ export default function VerifikasiSp2dPage() {
                         <span className="font-mono font-bold text-slate-900">
                           {sp2d.no_sp2d}
                         </span>
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          {sp2d.jenis_sp2d?.replace(/_/g, " ")}
-                        </span>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                         <Calendar className="h-3 w-3" />
@@ -321,12 +439,26 @@ export default function VerifikasiSp2dPage() {
                     </td>
 
                     <td className="px-4 py-3.5">
+                      <span className="font-mono text-xs font-semibold text-rose-800">
+                        {sp2d.no_spm}
+                      </span>
+                      {sp2d.tgl_spm && (
+                        <div className="mt-0.5 text-[11px] text-slate-400">
+                          Tgl SPM: {sp2d.tgl_spm}
+                        </div>
+                      )}
                       <div className="font-semibold text-slate-800">{sp2d.nm_skpd}</div>
-                      <div className="text-[10px] font-mono text-slate-400">{sp2d.kd_skpd}</div>
+                      <p className="line-clamp-2 text-xs text-slate-700">
+                        {sp2d.keperluan}
+                      </p>
                     </td>
 
-                    <td className="px-4 py-3.5 font-mono text-xs text-rose-800 font-semibold">
-                      {sp2d.no_spm}
+                    <td className="max-w-xs px-4 py-3.5">
+                      {sp2d.nama_penerima && (
+                        <p className="mt-1 text-[11px] font-medium text-slate-500">
+                          {sp2d.nama_penerima} <br></br>{sp2d.bank_penerima} {sp2d.rek_penerima}
+                        </p>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 text-right font-medium text-slate-800">
@@ -338,49 +470,89 @@ export default function VerifikasiSp2dPage() {
                     </td>
 
                     <td className="px-4 py-3.5 text-center">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          sp2d.status === "CAIR"
-                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                            : sp2d.status === "DISETUJUI"
-                            ? "bg-blue-100 text-blue-800 border border-blue-200"
-                            : sp2d.status === "DIVERIFIKASI"
-                            ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
-                            : sp2d.status === "DITOLAK"
-                            ? "bg-rose-100 text-rose-800 border border-rose-200"
-                            : "bg-slate-100 text-slate-800 border border-slate-200"
-                        }`}
-                      >
-                        {sp2d.status}
-                      </span>
+                      {(() => {
+                        const cairVal = String(sp2d.cair ?? 0);
+                        if (cairVal === "1") {
+                          return (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              Sudah Cair
+                            </span>
+                          );
+                        }
+                        if (cairVal === "3") {
+                          return (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              Success Import
+                            </span>
+                          );
+                        }
+                        if (cairVal === "9") {
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                {sp2d.uraian}
+                              </span>
+                              {sp2d.uraian && (
+                                <span className="text-[10px] font-semibold text-rose-700 line-clamp-2 max-w-[180px]">
+                                  {sp2d.uraian}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+                        return (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            Menunggu
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     <td className="px-4 py-3.5 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => openVerifikasiModal(sp2d)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5E0E14] text-white hover:bg-[#46090E] text-[11px] font-bold shadow cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Periksa</span>
-                        </button>
-                        {sp2d.status !== "DRAFT" && sp2d.status !== "CAIR" && (
-                          <button
-                            onClick={() => handleAction("DRAFT", sp2d)}
-                            className="p-1 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 cursor-pointer transition"
-                            title="Batalkan ke DRAFT"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setPrintData(sp2d as any)}
-                          className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                          title="Cetak SP2D"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {(() => {
+                        const isCairLocked = ["1", "3"].includes(String(sp2d.cair ?? 0));
+                        return (
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => openVerifikasiModal(sp2d)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-[11px] font-bold shadow cursor-pointer ${isCairLocked
+                                ? "bg-slate-600 hover:bg-slate-700"
+                                : "bg-[#5E0E14] hover:bg-[#46090E]"
+                                }`}
+                              title={
+                                isCairLocked
+                                  ? `Status = ${sp2d.uraian}`
+                                  : "Periksa & Verifikasi SP2D"
+                              }
+                            >
+                              {isCairLocked ? (
+                                <Lock className="w-3.5 h-3.5" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
+                              <span>{isCairLocked ? "Lihat" : "Verifikasi"}</span>
+                            </button>
+                            {!isCairLocked &&
+                              sp2d.status !== "DRAFT" &&
+                              sp2d.status !== "CAIR" && (
+                                <button
+                                  onClick={() => handleAction("DRAFT", sp2d)}
+                                  className="p-1 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 cursor-pointer transition"
+                                  title="Batalkan ke DRAFT"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            <button
+                              onClick={() => setPrintData(sp2d as any)}
+                              className="p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                              title="Cetak SP2D"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))
@@ -536,10 +708,11 @@ export default function VerifikasiSp2dPage() {
                 </label>
                 <textarea
                   rows={2}
+                  disabled={["1", "3"].includes(String(selectedSp2d.cair ?? 0))}
                   value={catatanVerifikasi}
                   onChange={(e) => setCatatanVerifikasi(e.target.value)}
                   placeholder="Ketik catatan hasil verifikasi..."
-                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900 focus:border-[#5E0E14] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900 focus:border-[#5E0E14] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
             </div>
@@ -554,50 +727,64 @@ export default function VerifikasiSp2dPage() {
                 Tutup
               </button>
 
-              <div className="flex items-center gap-2">
-                {selectedSp2d.status !== "DRAFT" && selectedSp2d.status !== "CAIR" && (
-                  <button
-                    type="button"
-                    disabled={processing}
-                    onClick={() => handleAction("DRAFT")}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow transition cursor-pointer"
-                    title="Batalkan SP2D kembali ke status DRAFT"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Batalkan ke DRAFT</span>
-                  </button>
-                )}
+              {(() => {
+                const isModalLocked = ["1", "3"].includes(
+                  String(selectedSp2d.cair ?? 0)
+                );
+                if (isModalLocked) {
+                  return (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedSp2d.uraian}
+                      </span>
+                    </span>
+                  );
+                }
 
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={() => handleAction("DITOLAK")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow transition cursor-pointer"
-                >
-                  <XCircle className="w-4 h-4" />
-                  <span>Tolak SP2D</span>
-                </button>
+                return (
+                  <div className="flex items-center gap-2">
+                    {selectedSp2d.status === "DISETUJUI" && (
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => handleAction("DRAFT")}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow transition cursor-pointer disabled:opacity-50"
+                        title="Batalkan Persetujuan SP2D"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        <span>Batalkan Setujui</span>
+                      </button>
+                    )}
 
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={() => handleAction("DIVERIFIKASI")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow transition cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Diverifikasi</span>
-                </button>
+                    {selectedSp2d.status !== "DRAFT" &&
+                      selectedSp2d.status !== "DISETUJUI" && (
+                        <button
+                          type="button"
+                          disabled={processing}
+                          onClick={() => handleAction("DRAFT")}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow transition cursor-pointer disabled:opacity-50"
+                          title="Batalkan SP2D kembali ke status DRAFT"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Batalkan ke DRAFT</span>
+                        </button>
+                      )}
 
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={() => handleAction("DISETUJUI")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow transition cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Setujui & Sahkan (Kuasa BUD)</span>
-                </button>
-              </div>
+                    {selectedSp2d.status !== "DISETUJUI" && (
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => handleAction("DISETUJUI")}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow transition cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Setujui</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

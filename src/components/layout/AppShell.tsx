@@ -356,6 +356,16 @@ export default function AppShell({
 
   const pengajuanSubMenus = [
     {
+      label: "Nota Pemesanan",
+      href: "/penatausahaan/pengajuan/nota-pemesanan",
+      perm: "menu:penatausahaan:pengajuan-nota-pemesanan",
+    },
+    {
+      label: "Pengadaan",
+      href: "/penatausahaan/pengajuan/pengadaan",
+      perm: "menu:penatausahaan:pengajuan-pengadaan",
+    },
+    {
       label: "Kuitansi",
       href: "/penatausahaan/pengajuan/kuitansi",
       perm: "menu:penatausahaan:pengajuan-kuitansi",
@@ -370,23 +380,13 @@ export default function AppShell({
       href: "/penatausahaan/pengajuan/penerima",
       perm: "menu:penatausahaan:pengajuan-penerima",
     },
-    {
-      label: "Nota Pemesanan",
-      href: "/penatausahaan/pengajuan/nota-pemesanan",
-      perm: "menu:penatausahaan:pengajuan-nota-pemesanan",
-    },
-    {
-      label: "Pengadaan",
-      href: "/penatausahaan/pengajuan/pengadaan",
-      perm: "menu:penatausahaan:pengajuan-pengadaan",
-    },
   ].filter((m) =>
     m.perm === "menu:penatausahaan:pengajuan-penerima"
       ? can(m.perm)
       : isPengajuanRoleAuthorized ||
-        can(m.perm) ||
-        can("kuitansi:read") ||
-        can("kuitansi:write")
+      can(m.perm) ||
+      can("kuitansi:read") ||
+      can("kuitansi:write")
   );
 
   const sppSubMenus = [
@@ -1356,223 +1356,206 @@ export default function AppShell({
             can("menu:akuntansi:jurnal-penyesuaian") ||
             can("akuntansi:read") ||
             can("akuntansi:post")) && (
-            <div className="bg-[#8E1B24] rounded-xl p-2 space-y-1.5 shadow-sm border border-red-400/15">
-              <button
-                type="button"
-                suppressHydrationWarning
-                onClick={() => toggleGroup("akuntansi")}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
-              >
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Akuntansi / Pelaporan</span>
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${
-                    openGroups.akuntansi ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
+              <div className="bg-[#8E1B24] rounded-xl p-2 space-y-1.5 shadow-sm border border-red-400/15">
+                <button
+                  type="button"
+                  suppressHydrationWarning
+                  onClick={() => toggleGroup("akuntansi")}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>Akuntansi / Pelaporan</span>
+                  </div>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${openGroups.akuntansi ? "rotate-180" : ""
+                      }`}
+                  />
+                </button>
 
-              {openGroups.akuntansi && (
-                <div className="space-y-1 pt-0.5">
-                  {postingJurnalSubMenus.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setPostingJurnalDropdownOpen((prev) => !prev)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${
-                          pathname.startsWith("/akuntansi/posting-jurnal")
-                            ? "bg-[#7A121A] text-white font-bold"
-                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                          <span>Posting Jurnal</span>
-                        </div>
-                        <ChevronDown
-                          className={`w-3 h-3 transition-transform ${
-                            postingJurnalDropdownOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
+                {openGroups.akuntansi && (
+                  <div className="space-y-1 pt-0.5">
+                    {postingJurnalSubMenus.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPostingJurnalDropdownOpen((prev) => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/posting-jurnal")
+                              ? "bg-[#7A121A] text-white font-bold"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                            <span>Posting Jurnal</span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${postingJurnalDropdownOpen ? "rotate-180" : ""
+                              }`}
+                          />
+                        </button>
 
-                      {postingJurnalDropdownOpen && (
-                        <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
-                          {postingJurnalSubMenus.map((sub) => {
-                            const active = pathname === sub.href;
-                            return (
-                              <Link
-                                key={sub.href}
-                                href={sub.href}
-                                onClick={() => setSidebarOpen(false)}
-                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${
-                                  active
-                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
-                                }`}
-                              >
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    active ? "bg-[#88131A]" : "bg-red-300/60"
-                                  }`}
-                                />
-                                <span className="truncate">{sub.label}</span>
-                              </Link>
-                            );
-                          })}
-                        </div>
+                        {postingJurnalDropdownOpen && (
+                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
+                            {postingJurnalSubMenus.map((sub) => {
+                              const active = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
+                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
+                                      }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {(can("menu:akuntansi:jurnal-penyesuaian") ||
+                      can("akuntansi:read") ||
+                      can("akuntansi:post")) && (
+                        <Link
+                          href="/akuntansi/jurnal-penyesuaian"
+                          onClick={() => setSidebarOpen(false)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/jurnal-penyesuaian"
+                              ? "bg-white text-[#88131A] font-bold shadow-sm"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <FileText
+                            className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/jurnal-penyesuaian"
+                                ? "text-[#88131A]"
+                                : "text-amber-200"
+                              }`}
+                          />
+                          <span className="truncate">Jurnal Penyesuaian</span>
+                        </Link>
                       )}
-                    </>
-                  )}
 
-                  {(can("menu:akuntansi:jurnal-penyesuaian") ||
-                    can("akuntansi:read") ||
-                    can("akuntansi:post")) && (
-                    <Link
-                      href="/akuntansi/jurnal-penyesuaian"
-                      onClick={() => setSidebarOpen(false)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
-                        pathname === "/akuntansi/jurnal-penyesuaian"
-                          ? "bg-white text-[#88131A] font-bold shadow-sm"
-                          : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                      }`}
-                    >
-                      <FileText
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          pathname === "/akuntansi/jurnal-penyesuaian"
-                            ? "text-[#88131A]"
-                            : "text-amber-200"
-                        }`}
-                      />
-                      <span className="truncate">Jurnal Penyesuaian</span>
-                    </Link>
-                  )}
-
-                  {(can("menu:akuntansi:buku-besar") ||
-                    can("akuntansi:read") ||
-                    can("akuntansi:post")) && (
-                    <Link
-                      href="/akuntansi/buku-besar"
-                      onClick={() => setSidebarOpen(false)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
-                        pathname === "/akuntansi/buku-besar"
-                          ? "bg-white text-[#88131A] font-bold shadow-sm"
-                          : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                      }`}
-                    >
-                      <FileText
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          pathname === "/akuntansi/buku-besar"
-                            ? "text-[#88131A]"
-                            : "text-amber-200"
-                        }`}
-                      />
-                      <span className="truncate">Buku Besar</span>
-                    </Link>
-                  )}
-
-                  {(can("menu:akuntansi:saldo-awal") ||
-                    can("akuntansi:read") ||
-                    can("akuntansi:post")) && (
-                    <Link
-                      href="/akuntansi/saldo-awal"
-                      onClick={() => setSidebarOpen(false)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
-                        pathname === "/akuntansi/saldo-awal"
-                          ? "bg-white text-[#88131A] font-bold shadow-sm"
-                          : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                      }`}
-                    >
-                      <FileText
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          pathname === "/akuntansi/saldo-awal"
-                            ? "text-[#88131A]"
-                            : "text-amber-200"
-                        }`}
-                      />
-                      <span className="truncate">Input Saldo Awal</span>
-                    </Link>
-                  )}
-
-                  {(can("menu:akuntansi:neraca-saldo") ||
-                    can("akuntansi:read") ||
-                    can("akuntansi:post")) && (
-                    <Link
-                      href="/akuntansi/neraca-saldo"
-                      onClick={() => setSidebarOpen(false)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
-                        pathname === "/akuntansi/neraca-saldo"
-                          ? "bg-white text-[#88131A] font-bold shadow-sm"
-                          : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                      }`}
-                    >
-                      <FileText
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          pathname === "/akuntansi/neraca-saldo"
-                            ? "text-[#88131A]"
-                            : "text-amber-200"
-                        }`}
-                      />
-                      <span className="truncate">Neraca Saldo</span>
-                    </Link>
-                  )}
-
-                  {laporanKeuanganSubMenus.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setLaporanKeuanganDropdownOpen((prev) => !prev)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${
-                          pathname.startsWith("/akuntansi/laporan-keuangan")
-                            ? "bg-[#7A121A] text-white font-bold"
-                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                          <span>Laporan Keuangan</span>
-                        </div>
-                        <ChevronDown
-                          className={`w-3 h-3 transition-transform ${
-                            laporanKeuanganDropdownOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
-
-                      {laporanKeuanganDropdownOpen && (
-                        <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
-                          {laporanKeuanganSubMenus.map((sub) => {
-                            const active = pathname === sub.href;
-                            return (
-                              <Link
-                                key={sub.href}
-                                href={sub.href}
-                                onClick={() => setSidebarOpen(false)}
-                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${
-                                  active
-                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
-                                }`}
-                              >
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    active ? "bg-[#88131A]" : "bg-red-300/60"
-                                  }`}
-                                />
-                                <span className="truncate">{sub.label}</span>
-                              </Link>
-                            );
-                          })}
-                        </div>
+                    {(can("menu:akuntansi:buku-besar") ||
+                      can("akuntansi:read") ||
+                      can("akuntansi:post")) && (
+                        <Link
+                          href="/akuntansi/buku-besar"
+                          onClick={() => setSidebarOpen(false)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/buku-besar"
+                              ? "bg-white text-[#88131A] font-bold shadow-sm"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <FileText
+                            className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/buku-besar"
+                                ? "text-[#88131A]"
+                                : "text-amber-200"
+                              }`}
+                          />
+                          <span className="truncate">Buku Besar</span>
+                        </Link>
                       )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+
+                    {(can("menu:akuntansi:saldo-awal") ||
+                      can("akuntansi:read") ||
+                      can("akuntansi:post")) && (
+                        <Link
+                          href="/akuntansi/saldo-awal"
+                          onClick={() => setSidebarOpen(false)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/saldo-awal"
+                              ? "bg-white text-[#88131A] font-bold shadow-sm"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <FileText
+                            className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/saldo-awal"
+                                ? "text-[#88131A]"
+                                : "text-amber-200"
+                              }`}
+                          />
+                          <span className="truncate">Input Saldo Awal</span>
+                        </Link>
+                      )}
+
+                    {(can("menu:akuntansi:neraca-saldo") ||
+                      can("akuntansi:read") ||
+                      can("akuntansi:post")) && (
+                        <Link
+                          href="/akuntansi/neraca-saldo"
+                          onClick={() => setSidebarOpen(false)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/neraca-saldo"
+                              ? "bg-white text-[#88131A] font-bold shadow-sm"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <FileText
+                            className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/neraca-saldo"
+                                ? "text-[#88131A]"
+                                : "text-amber-200"
+                              }`}
+                          />
+                          <span className="truncate">Neraca Saldo</span>
+                        </Link>
+                      )}
+
+                    {laporanKeuanganSubMenus.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setLaporanKeuanganDropdownOpen((prev) => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan")
+                              ? "bg-[#7A121A] text-white font-bold"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                            <span>Laporan Keuangan</span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${laporanKeuanganDropdownOpen ? "rotate-180" : ""
+                              }`}
+                          />
+                        </button>
+
+                        {laporanKeuanganDropdownOpen && (
+                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
+                            {laporanKeuanganSubMenus.map((sub) => {
+                              const active = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
+                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
+                                      }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
           {hasAnyMasterSection && (
             <div className="pt-2 px-1">

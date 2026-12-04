@@ -899,6 +899,8 @@ model Trhspm {
   paKpaNama       String?
   paKpaNip        String?
   status          String    @default("DRAFT") // DRAFT, DIAJUKAN, DIVERIFIKASI, DISETUJUI, DITOLAK
+  status_rekening String?
+  uraian          String?   @db.Text
   keterangan      String?   @db.Text
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -919,6 +921,7 @@ model Trhspm {
 model Trspmpot {
   id            String   @id @default(uuid())
   spmId         String
+  no_spm        String?
   tahunAnggaran Int
   kd_skpd       String
   kd_rek6       String
@@ -975,6 +978,8 @@ model Trhsp2d {
   tgl_verifikasi      DateTime?
   catatan_verifikasi  String?   @db.Text
   status              String    @default("DRAFT") // DRAFT, DIVERIFIKASI, DISETUJUI, CAIR, DITOLAK, BATAL
+  cair                Int       @default(0)
+  uraian              String?   @db.Text
   tgl_cair            DateTime?
   no_transaksi_bank   String?
   keterangan          String?   @db.Text

@@ -37,11 +37,23 @@ interface Sp2dItem {
   no_transaksi_bank?: string | null;
 }
 
+function getTodayStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export default function MonitoringPencairanPage() {
   const [loading, setLoading] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(true);
   const [sp2dList, setSp2dList] = useState<Sp2dItem[]>([]);
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState<string>(getTodayStr);
+  const [endDate, setEndDate] = useState<string>(getTodayStr);
+  const [filterOpd, setFilterOpd] = useState<string>("ALL");
+  const [opdOptions, setOpdOptions] = useState<Array<{ id: string; kd_skpd: string; nm_skpd: string; singkatan?: string | null }>>([]);
   const [filterPencairan, setFilterPencairan] = useState<string>("ALL"); // ALL, CAIR, BELUM_CAIR
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -55,6 +67,21 @@ export default function MonitoringPencairanPage() {
 
   // Feedback
   const [banner, setBanner] = useState<ActionFeedback | null>(null);
+
+  useEffect(() => {
+    async function loadScope() {
+      try {
+        const res = await fetch("/api/penatausahaan/sp2d?scope=true");
+        const json = await res.json();
+        if (json.success && json.data?.opds) {
+          setOpdOptions(json.data.opds);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadScope();
+  }, []);
 
   useEffect(() => {
     loadMonitoring();
@@ -141,30 +168,34 @@ export default function MonitoringPencairanPage() {
   }
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return sp2dList;
-    const q = search.toLowerCase();
-    return sp2dList.filter(
-      (s) =>
+    return sp2dList.filter((s) => {
+      if (filterOpd !== "ALL" && s.kd_skpd !== filterOpd) return false;
+      if (startDate && s.tgl_sp2d < startDate) return false;
+      if (endDate && s.tgl_sp2d > endDate) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
         s.no_sp2d.toLowerCase().includes(q) ||
         s.no_spm.toLowerCase().includes(q) ||
         s.nm_skpd.toLowerCase().includes(q) ||
         (s.nama_penerima || "").toLowerCase().includes(q) ||
         (s.no_transaksi_bank || "").toLowerCase().includes(q)
-    );
-  }, [sp2dList, search]);
+      );
+    });
+  }, [sp2dList, search, filterOpd, startDate, endDate]);
 
   // Statistik Realtime
   const totalDanaCair = useMemo(() => {
-    return sp2dList
+    return filtered
       .filter((s) => s.status === "CAIR")
       .reduce((sum, item) => sum + item.nilai_bersih, 0);
-  }, [sp2dList]);
+  }, [filtered]);
 
   const totalDanaMenunggu = useMemo(() => {
-    return sp2dList
+    return filtered
       .filter((s) => s.status === "DISETUJUI" || s.status === "DIVERIFIKASI")
       .reduce((sum, item) => sum + item.nilai_bersih, 0);
-  }, [sp2dList]);
+  }, [filtered]);
 
   const totalPages = Math.ceil(filtered.length / pageSize) || 1;
   const paginated = useMemo(() => {
@@ -225,7 +256,7 @@ export default function MonitoringPencairanPage() {
               {formatRupiah(totalDanaCair)}
             </div>
             <p className="text-[11px] text-emerald-700 mt-1">
-              {sp2dList.filter((s) => s.status === "CAIR").length} dokumen SP2D
+              {filtered.filter((s) => s.status === "CAIR").length} dokumen SP2D
             </p>
           </div>
 
@@ -240,7 +271,7 @@ export default function MonitoringPencairanPage() {
               {formatRupiah(totalDanaMenunggu)}
             </div>
             <p className="text-[11px] text-blue-700 mt-1">
-              {sp2dList.filter((s) => s.status === "DISETUJUI").length} dokumen siap cair
+              {filtered.filter((s) => s.status === "DISETUJUI").length} dokumen siap cair
             </p>
           </div>
 
@@ -252,26 +283,58 @@ export default function MonitoringPencairanPage() {
               <Landmark className="w-5 h-5 text-slate-400" />
             </div>
             <div className="text-xl font-black font-mono text-slate-900 mt-2">
-              {sp2dList.length} <span className="text-xs font-semibold text-slate-400">Berkas</span>
+              {filtered.length} <span className="text-xs font-semibold text-slate-400">Berkas</span>
             </div>
             <p className="text-[11px] text-slate-500 mt-1">Tahun Anggaran 2026</p>
           </div>
         </div>
 
         {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari no SP2D, SKPD, no transaksi bank..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-4 text-xs shadow-sm focus:border-[#5E0E14] focus:outline-none"
-            />
-          </div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2">
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span className="font-semibold">Dari:</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span className="font-semibold">s/d:</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+              />
+            </div>
+
+            {(startDate || endDate || filterOpd !== "ALL") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                  setFilterOpd("ALL");
+                  setCurrentPage(1);
+                }}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                title="Reset filter tanggal & OPD"
+              >
+                Reset Filter
+              </button>
+            )}
+
             <select
               value={filterPencairan}
               onChange={(e) => setFilterPencairan(e.target.value)}
@@ -282,8 +345,47 @@ export default function MonitoringPencairanPage() {
               <option value="BELUM_CAIR">Menunggu Pencairan (Belum Cair)</option>
             </select>
           </div>
+          <div className="w-full lg:w-80">
+            <select
+              value={filterOpd}
+              onChange={(e) => {
+                setFilterOpd(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus:border-[#5E0E14] focus:outline-none"
+            >
+              <option value="ALL">Semua OPD (SKPD)</option>
+              {opdOptions.map((opd) => (
+                <option key={opd.id} value={opd.kd_skpd}>
+                  {opd.kd_skpd} - {opd.singkatan || opd.nm_skpd}
+                </option>
+              ))}
+            </select>
+          </div>
+
         </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2">
+
+
+          <div className="relative w-full lg:w-72">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Cari no SP2D, SKPD, no transaksi bank..."
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-4 text-xs shadow-sm focus:border-[#5E0E14] focus:outline-none"
+            />
+          </div>
+
+        </div>
+
       </div>
+
 
       {/* Tabel Monitoring */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -354,11 +456,10 @@ export default function MonitoringPencairanPage() {
 
                       <td className="px-4 py-3.5 text-center">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            isCair
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                              : "bg-blue-50 text-blue-800 border border-blue-200"
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${isCair
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                            : "bg-blue-50 text-blue-800 border border-blue-200"
+                            }`}
                         >
                           {isCair ? (
                             <>
@@ -465,11 +566,10 @@ export default function MonitoringPencairanPage() {
                   <button
                     type="button"
                     onClick={() => setIsCairState(true)}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      isCairState
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${isCairState
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     <span>Sudah Cair (Selesai)</span>
@@ -478,11 +578,10 @@ export default function MonitoringPencairanPage() {
                   <button
                     type="button"
                     onClick={() => setIsCairState(false)}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      !isCairState
-                        ? "border-blue-500 bg-blue-50 text-blue-900 ring-1 ring-blue-500"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${!isCairState
+                      ? "border-blue-500 bg-blue-50 text-blue-900 ring-1 ring-blue-500"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
                   >
                     <Clock className="w-4 h-4 text-blue-600" />
                     <span>Belum Cair</span>

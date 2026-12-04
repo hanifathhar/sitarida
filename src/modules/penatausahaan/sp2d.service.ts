@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { getCmsDbPool } from "@/lib/cms-db";
 import { SessionPayload } from "@/lib/session";
+import { pullCmsWebSpmStatusToLocal } from "./spm.service";
 
 export interface SaveSp2dPayload {
   id?: string;
@@ -213,8 +215,12 @@ export async function getNextSp2dSequence(params: {
   }
 
   const nextSeq = maxSeq + 1;
-  const paddedNoUrut = String(nextSeq).padStart(5, "0");
-  const jnsCode = jenisSp2d.replace(/_/g, "-").toUpperCase();
+  const paddedNoUrut = String(nextSeq).padStart(6, "0");
+  const normalizedJenis = jenisSp2d.replace(/-/g, "_").toUpperCase();
+  const jnsCode =
+    normalizedJenis === "LS_BARANG_JASA"
+      ? "LS-BJ"
+      : normalizedJenis.replace(/_/g, "-");
   const targetKodeUnit = kd_unit || kd_skpd || "1.01.2.22.0.00.01.0000";
   const generatedNo = `${paddedNoUrut}/${targetKodeUnit}/SP2D/${jnsCode}/${tahunAnggaran}`;
 
@@ -253,7 +259,14 @@ export async function getSpmTerbitForSp2d(params: {
 
   const where: any = {
     tahunAnggaran,
-    status: { in: ["DIAJUKAN", "DISETUJUI", "DIVERIFIKASI"] },
+    ...(excludeSp2dId
+      ? {
+          OR: [
+            { status: "DIAJUKAN" },
+            { sp2dList: { some: { id: excludeSp2dId } } },
+          ],
+        }
+      : { status: "DIAJUKAN" }),
   };
 
   if (kd_skpd && kd_skpd !== "ALL") {
@@ -306,7 +319,44 @@ export async function getSpmTerbitForSp2d(params: {
     orderBy: [{ tgl_spm: "desc" }, { createdAt: "desc" }],
   });
 
-  return spmList.map((spm) => ({
+  const spmIds = spmList.map((s) => s.id);
+  const rekStatusRows =
+    spmIds.length > 0
+      ? await prisma.$queryRawUnsafe<
+          Array<{ id: string; status_rekening: string | null; uraian: string | null }>
+        >(
+          `SELECT id, status_rekening, uraian FROM trhspm WHERE id = ANY($1::text[])`,
+          spmIds
+        )
+      : [];
+  const rekStatusMap = new Map(
+    rekStatusRows.map((rs) => [
+      rs.id,
+      { status_rekening: rs.status_rekening || null, uraian: rs.uraian || null },
+    ])
+  );
+
+  const syncTargets = spmList.map((s) => ({
+    id: s.id,
+    no_spm: s.no_spm,
+    status_rekening: rekStatusMap.get(s.id)?.status_rekening || null,
+    uraian: rekStatusMap.get(s.id)?.uraian || null,
+  }));
+  try {
+    await pullCmsWebSpmStatusToLocal(syncTargets);
+  } catch (err) {
+    console.warn("Gagal sinkronisasi TrxSPM saat memuat referensi SP2D:", err);
+  }
+  const syncedMap = new Map(syncTargets.map((s) => [s.id, s]));
+
+  const eligibleSpmList = spmList.filter((spm) => {
+    const isAttachedToEditedSp2d =
+      Boolean(excludeSp2dId) && spm.sp2dList.length === 0;
+    const synced = syncedMap.get(spm.id);
+    return synced?.status_rekening === "1" || (Boolean(excludeSp2dId) && usedSpmIds.includes(spm.id) && isAttachedToEditedSp2d);
+  });
+
+  return eligibleSpmList.map((spm) => ({
     id: spm.id,
     no_spm: spm.no_spm,
     tgl_spm: spm.tgl_spm.toISOString().split("T")[0],
@@ -410,25 +460,49 @@ export async function getSp2dList(params: {
     orderBy: [{ tgl_sp2d: "desc" }, { createdAt: "desc" }],
   });
 
+  const sp2dIds = items.map((s) => s.id);
+  const cairRows =
+    sp2dIds.length > 0
+      ? await prisma.$queryRawUnsafe<
+          Array<{ id: string; cair: number; uraian: string | null }>
+        >(
+          `SELECT id, COALESCE(cair, 0) AS cair, uraian FROM trhsp2d WHERE id = ANY($1::text[])`,
+          sp2dIds
+        )
+      : [];
+  const cairMap = new Map(
+    cairRows.map((c) => [c.id, { cair: Number(c.cair || 0), uraian: c.uraian || null }])
+  );
+
+  const mappedItems = items.map((s) => ({
+    ...s,
+    cair: cairMap.get(s.id)?.cair ?? 0,
+    uraian: cairMap.get(s.id)?.uraian ?? null,
+    tgl_sp2d: s.tgl_sp2d.toISOString().split("T")[0],
+    tgl_spm: s.tgl_spm ? s.tgl_spm.toISOString().split("T")[0] : null,
+    tgl_spp: s.tgl_spp ? s.tgl_spp.toISOString().split("T")[0] : null,
+    tgl_spd: s.tgl_spd ? s.tgl_spd.toISOString().split("T")[0] : null,
+    tgl_verifikasi: s.tgl_verifikasi
+      ? s.tgl_verifikasi.toISOString().split("T")[0]
+      : null,
+    tgl_cair: s.tgl_cair ? s.tgl_cair.toISOString().split("T")[0] : null,
+    tgl_terima: s.tgl_terima ? s.tgl_terima.toISOString().split("T")[0] : null,
+    no_terima: s.no_terima || null,
+    status_pembukuan: s.status_pembukuan || "BELUM_DIBUKUKAN",
+    nilai: Number(s.nilai) || 0,
+    nilai_potongan: Number(s.nilai_potongan) || 0,
+    nilai_bersih: Number(s.nilai_bersih) || 0,
+  }));
+
+  try {
+    await pullCmsWebSp2dStatusToLocal(mappedItems);
+  } catch (err) {
+    console.warn("Gagal sinkronisasi real-time trxsp2d CMS_WEB pada daftar SP2D:", err);
+  }
+
   return {
-    items: items.map((s) => ({
-      ...s,
-      tgl_sp2d: s.tgl_sp2d.toISOString().split("T")[0],
-      tgl_spm: s.tgl_spm ? s.tgl_spm.toISOString().split("T")[0] : null,
-      tgl_spp: s.tgl_spp ? s.tgl_spp.toISOString().split("T")[0] : null,
-      tgl_spd: s.tgl_spd ? s.tgl_spd.toISOString().split("T")[0] : null,
-      tgl_verifikasi: s.tgl_verifikasi
-        ? s.tgl_verifikasi.toISOString().split("T")[0]
-        : null,
-      tgl_cair: s.tgl_cair ? s.tgl_cair.toISOString().split("T")[0] : null,
-      tgl_terima: s.tgl_terima ? s.tgl_terima.toISOString().split("T")[0] : null,
-      no_terima: s.no_terima || null,
-      status_pembukuan: s.status_pembukuan || "BELUM_DIBUKUKAN",
-      nilai: Number(s.nilai) || 0,
-      nilai_potongan: Number(s.nilai_potongan) || 0,
-      nilai_bersih: Number(s.nilai_bersih) || 0,
-    })),
-    total: items.length,
+    items: mappedItems,
+    total: mappedItems.length,
   };
 }
 
@@ -480,8 +554,17 @@ export async function getSp2dDetail(id: string) {
     keterangan: p.keterangan,
   }));
 
-  return {
+  const cairRows = await prisma.$queryRawUnsafe<
+    Array<{ cair: number; uraian: string | null }>
+  >(
+    `SELECT COALESCE(cair, 0) AS cair, uraian FROM trhsp2d WHERE id = $1 LIMIT 1`,
+    id
+  );
+
+  const detailObj = {
     ...sp2d,
+    cair: Number(cairRows[0]?.cair || 0),
+    uraian: cairRows[0]?.uraian || null,
     tgl_sp2d: sp2d.tgl_sp2d.toISOString().split("T")[0],
     tgl_spm: sp2d.tgl_spm ? sp2d.tgl_spm.toISOString().split("T")[0] : null,
     tgl_spp: sp2d.tgl_spp ? sp2d.tgl_spp.toISOString().split("T")[0] : null,
@@ -499,6 +582,14 @@ export async function getSp2dDetail(id: string) {
     rincianBelanja,
     potongan,
   };
+
+  try {
+    await pullCmsWebSp2dStatusToLocal([detailObj]);
+  } catch (err) {
+    console.warn("Gagal sinkronisasi real-time trxsp2d CMS_WEB pada detail SP2D:", err);
+  }
+
+  return detailObj;
 }
 
 /**
@@ -553,14 +644,40 @@ export async function saveSp2d(data: SaveSp2dPayload, userNama?: string) {
   const spmSource = spmId
     ? await prisma.trhspm.findUnique({
         where: { id: spmId },
-        select: { kd_unit: true, nm_unit: true, unitKerjaId: true },
+        select: { id: true, no_spm: true, status: true, kd_unit: true, nm_unit: true, unitKerjaId: true },
       })
     : no_spm
       ? await prisma.trhspm.findFirst({
           where: { tahunAnggaran, no_spm: no_spm.trim() },
-          select: { kd_unit: true, nm_unit: true, unitKerjaId: true },
+          select: { id: true, no_spm: true, status: true, kd_unit: true, nm_unit: true, unitKerjaId: true },
         })
       : null;
+
+  if (spmSource && !id) {
+    const rekRows = await prisma.$queryRawUnsafe<
+      Array<{ status_rekening: string | null; uraian: string | null }>
+    >(
+      `SELECT status_rekening, uraian FROM trhspm WHERE id = $1 LIMIT 1`,
+      spmSource.id
+    );
+    const syncItem = {
+      id: spmSource.id,
+      no_spm: spmSource.no_spm,
+      status_rekening: rekRows[0]?.status_rekening || null,
+      uraian: rekRows[0]?.uraian || null,
+    };
+    try {
+      await pullCmsWebSpmStatusToLocal([syncItem]);
+    } catch (err) {
+      console.warn("Gagal sinkronisasi TrxSPM saat simpan SP2D:", err);
+    }
+
+    if (spmSource.status !== "DIAJUKAN" || syncItem.status_rekening !== "1") {
+      throw new Error(
+        `Dokumen SPM "${spmSource.no_spm}" tidak dapat dibuatkan SP2D. Syarat: status SPM harus DIAJUKAN (saat ini: ${spmSource.status}) dan status_rekening harus 1 (saat ini: ${syncItem.status_rekening || "Belum Validasi"}).`
+      );
+    }
+  }
 
   const resolvedUnitKerjaId = unitKerjaId || spmSource?.unitKerjaId || null;
   let unitInfo = {
@@ -711,6 +828,363 @@ export async function saveSp2d(data: SaveSp2dPayload, userNama?: string) {
   });
 }
 
+function formatSqlDate(val: Date | string | null | undefined): string {
+  if (!val) return new Date().toISOString().slice(0, 10);
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  const s = String(val);
+  if (s.length >= 10) return s.slice(0, 10);
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatSqlDateTime(val: Date = new Date()): string {
+  const wib = new Date(val.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 19).replace("T", " ");
+}
+
+function mapJenisSpmForCms(jenis: string): string {
+  const upper = (jenis || "").toUpperCase().trim();
+  if (upper.includes("LS")) return "LS";
+  if (upper.startsWith("UP")) return "UP";
+  if (upper.startsWith("GU")) return "GU";
+  if (upper.startsWith("TU")) return "TU";
+  return upper || "UP";
+}
+
+function extractNoUrutSp2d(noSp2d: string): string {
+  return (noSp2d || "").split("/")[0].trim();
+}
+
+/**
+ * Sinkronisasi real-time nilai kolom Cair dan Uraian dari CMS_WEB (tabel trxsp2d)
+ * ke tabel lokal trhsp2d
+ */
+export async function pullCmsWebSp2dStatusToLocal(
+  sp2dList: Array<{
+    id: string;
+    no_sp2d: string;
+    tahunAnggaran: number;
+    cair?: number;
+    uraian?: string | null;
+    status?: string;
+    tgl_cair?: string | null;
+  }>
+) {
+  if (!sp2dList || sp2dList.length === 0) return;
+
+  const noUrutSet = new Set<string>();
+  for (const doc of sp2dList) {
+    if (doc.status === "DRAFT") continue;
+    const noUrut = extractNoUrutSp2d(doc.no_sp2d);
+    if (noUrut) noUrutSet.add(noUrut);
+  }
+
+  const noUrutList = Array.from(noUrutSet);
+  if (noUrutList.length === 0) return;
+
+  const cmsPool = await getCmsDbPool();
+  const placeholders = noUrutList.map(() => "?").join(", ");
+  const [rows] = await cmsPool.query<any[]>(
+    `SELECT no_sp2d, tahun, Cair, Uraian, TglCair FROM trxsp2d WHERE no_sp2d IN (${placeholders})`,
+    noUrutList
+  );
+
+  if (!Array.isArray(rows) || rows.length === 0) return;
+
+  const cmsMap = new Map<
+    string,
+    { cair: number; uraian: string | null; tglCair: Date | null }
+  >();
+  for (const r of rows) {
+    const noKey = String(r.no_sp2d || "").trim();
+    const tahunKey = String(r.tahun || "").trim();
+    if (!noKey || !tahunKey) continue;
+    const rawCair = Number(r.Cair ?? 0);
+    const cair = isNaN(rawCair) ? 0 : rawCair;
+    const uraian =
+      r.Uraian !== null && r.Uraian !== undefined && String(r.Uraian).trim() !== ""
+        ? String(r.Uraian).trim()
+        : null;
+    const tglCair = r.TglCair ? new Date(r.TglCair) : null;
+    cmsMap.set(`${noKey}__${tahunKey}`, {
+      cair,
+      uraian,
+      tglCair: tglCair && !isNaN(tglCair.getTime()) ? tglCair : null,
+    });
+  }
+
+  for (const doc of sp2dList) {
+    if (doc.status === "DRAFT") continue;
+    const key = `${extractNoUrutSp2d(doc.no_sp2d)}__${doc.tahunAnggaran}`;
+    const cmsItem = cmsMap.get(key);
+    if (!cmsItem) continue;
+
+    const currentCair = Number(doc.cair ?? 0);
+    const currentUraian = doc.uraian ?? null;
+
+    if (currentCair === 1 && currentUraian === cmsItem.uraian) {
+      continue;
+    }
+
+    const nextCair = currentCair === 1 ? 1 : cmsItem.cair;
+    const nextStatus =
+      nextCair === 1 ? "CAIR" : doc.status || "DISETUJUI";
+
+    if (
+      currentCair !== nextCair ||
+      currentUraian !== cmsItem.uraian ||
+      (nextCair === 1 && doc.status !== "CAIR")
+    ) {
+      await prisma.$executeRawUnsafe(
+        `UPDATE trhsp2d
+         SET cair = $1,
+             uraian = $2,
+             status = $3,
+             tgl_cair = CASE WHEN $1 = 1 AND tgl_cair IS NULL THEN COALESCE($4, NOW()) ELSE tgl_cair END,
+             "updatedAt" = NOW()
+         WHERE id = $5`,
+        nextCair,
+        cmsItem.uraian,
+        nextStatus,
+        cmsItem.tglCair,
+        doc.id
+      );
+      doc.cair = nextCair;
+      doc.uraian = cmsItem.uraian;
+      doc.status = nextStatus;
+      if (nextCair === 1 && !doc.tgl_cair) {
+        doc.tgl_cair = (cmsItem.tglCair || new Date()).toISOString().split("T")[0];
+      }
+    }
+  }
+}
+
+export async function syncSp2dToCmsWeb(sp2dId: string) {
+  const sourceRows = await prisma.$queryRawUnsafe<
+    Array<{
+      id: string;
+      tahun: number;
+      no_sp2d: string;
+      tgl_sp2d: Date;
+      no_spm: string;
+      tgl_spm: Date | null;
+      jenis_sp2d: string;
+      nama_penerima: string | null;
+      keperluan: string;
+      npwp_penerima: string | null;
+      bank_penerima: string | null;
+      rek_penerima: string | null;
+      nama_bank_pembayar: string | null;
+      rek_bank_pembayar: string | null;
+      nilai_bersih: unknown;
+      nm_skpd: string;
+      nm_unit: string | null;
+      urusan: string | null;
+      bidang: string | null;
+      unit: string | null;
+      sub: string | null;
+    }>
+  >(
+    `SELECT a.id,
+            a."tahunAnggaran" AS tahun,
+            a.no_sp2d,
+            a.tgl_sp2d,
+            a.no_spm,
+            a.tgl_spm,
+            a.jenis_sp2d,
+            a.nama_penerima,
+            a.keperluan,
+            a.npwp_penerima,
+            a.bank_penerima,
+            a.rek_penerima,
+            a.nama_bank_pembayar,
+            a.rek_bank_pembayar,
+            a.nilai_bersih,
+            a.nm_skpd,
+            a.nm_unit,
+            LEFT(x.skpdbank, 1) AS urusan,
+            SUBSTR(x.skpdbank, 2, 2) AS bidang,
+            SUBSTR(x.skpdbank, 4, 2) AS unit,
+            SUBSTR(x.skpdbank, 6, 2) AS sub
+     FROM trhsp2d a
+     LEFT JOIN ms_unit x ON COALESCE(NULLIF(a.kd_unit, ''), a.kd_skpd) = x.kd_unit
+     WHERE a.id = $1
+     LIMIT 1`,
+    sp2dId
+  );
+
+  const row = sourceRows[0];
+  if (!row) {
+    throw new Error("Data SP2D tidak ditemukan.");
+  }
+
+  const potonganRows = await prisma.$queryRawUnsafe<
+    Array<{
+      kd_rek_1: string | null;
+      kd_rek_2: string | null;
+      kd_rek_3: string | null;
+      kd_rek_4: string | null;
+      kd_rek_5: string | null;
+      nm_rek6: string;
+      nilai: unknown;
+      id_billing: string | null;
+    }>
+  >(
+    `SELECT SUBSTR(c.map_potongan, 1, 1) AS kd_rek_1,
+            SUBSTR(c.map_potongan, 2, 1) AS kd_rek_2,
+            SUBSTR(c.map_potongan, 3, 1) AS kd_rek_3,
+            SUBSTR(c.map_potongan, 4, 2) AS kd_rek_4,
+            SUBSTR(c.map_potongan, 6, 2) AS kd_rek_5,
+            b.nm_rek6,
+            b.nilai,
+            b.id_billing
+     FROM trhsp2d a
+     INNER JOIN trspmpot b ON a."spmId" = b."spmId"
+     LEFT JOIN ms_rek6 c ON RTRIM(b.kd_rek6) = RTRIM(c.kd_rek6)
+     WHERE a.id = $1`,
+    sp2dId
+  );
+
+  const tahun = String(row.tahun);
+  const urusan = row.urusan || "";
+  const bidang = row.bidang || "";
+  const unit = row.unit || "";
+  const sub = row.sub || "";
+  const nomor = extractNoUrutSp2d(row.no_sp2d);
+  const tglsp2d = formatSqlDate(row.tgl_sp2d);
+  const nospm = (row.no_spm || "").trim();
+  const tglspm = formatSqlDate(row.tgl_spm || row.tgl_sp2d);
+  const jn_spm = mapJenisSpmForCms(row.jenis_sp2d);
+  const penerima = (row.nama_penerima || "").trim();
+  const keterangan = (row.keperluan || "").trim();
+  const npwp = (row.npwp_penerima || "").trim();
+  const bank_penerima = (row.bank_penerima || "").trim();
+  const no_rek = (row.rek_penerima || "").trim();
+  const bank = (row.nama_bank_pembayar || "BANK SUMUT").trim();
+  const rekening = (row.rek_bank_pembayar || "23301020000014").trim();
+  const angka = Number(row.nilai_bersih || 0);
+  const date = formatSqlDateTime(new Date());
+  const nmskpd = (row.nm_skpd || "").trim();
+  const nmunit = (row.nm_unit || row.nm_skpd || "").trim();
+
+  const cmsPool = await getCmsDbPool();
+  const conn = await cmsPool.getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    await conn.execute(
+      `DELETE FROM trxsp2d_potongan WHERE no_sp2d = ? AND tahun = ?`,
+      [nomor, tahun]
+    );
+    await conn.execute(
+      `DELETE FROM trxsp2d WHERE no_sp2d = ? AND tahun = ?`,
+      [nomor, tahun]
+    );
+
+    await conn.execute(
+      `INSERT INTO trxsp2d (
+        kd_urusan, kd_bidang, kd_unit, kd_sub, tahun, no_sp2d, tgl_sp2d, no_spm, tgl_spm, jn_spm,
+        nm_penerima, keterangan, npwp, bank_penerima, rek_penerima, tgl_penguji, nm_bank, no_rekening,
+        nilai, datecreate, Cair, Gaji, Nm_Unit, Nm_Sub_Unit, Uraian
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, '0', '0', ?, ?, ''
+      )`,
+      [
+        urusan,
+        bidang,
+        unit,
+        sub,
+        tahun,
+        nomor,
+        tglsp2d,
+        nospm,
+        tglspm,
+        jn_spm,
+        penerima,
+        keterangan,
+        npwp,
+        bank_penerima,
+        no_rek,
+        tglsp2d,
+        bank,
+        rekening,
+        angka,
+        date,
+        nmskpd,
+        nmunit,
+      ]
+    );
+
+    for (const pot of potonganRows) {
+      await conn.execute(
+        `INSERT INTO trxsp2d_potongan (
+          tahun, kd_urusan, kd_bidang, kd_unit, kd_sub, no_sp2d,
+          kd_rek_1, kd_rek_2, kd_rek_3, kd_rek_4, kd_rek_5,
+          no_spm, jn_spm, nm_rekening, nilai, kd_billing
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tahun,
+          urusan,
+          bidang,
+          unit,
+          sub,
+          nomor,
+          pot.kd_rek_1 || "",
+          pot.kd_rek_2 || "",
+          pot.kd_rek_3 || "",
+          pot.kd_rek_4 || "",
+          pot.kd_rek_5 || "",
+          nospm,
+          jn_spm,
+          pot.nm_rek6 || "",
+          Number(pot.nilai || 0),
+          pot.id_billing || "",
+        ]
+      );
+    }
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function removeSp2dFromCmsWeb(sp2dId: string) {
+  const sp2d = await prisma.trhsp2d.findUnique({
+    where: { id: sp2dId },
+    select: { no_sp2d: true, tahunAnggaran: true },
+  });
+  if (!sp2d) return;
+
+  const nomor = extractNoUrutSp2d(sp2d.no_sp2d);
+  const tahun = String(sp2d.tahunAnggaran);
+
+  const cmsPool = await getCmsDbPool();
+  const conn = await cmsPool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute(
+      `DELETE FROM trxsp2d_potongan WHERE no_sp2d = ? AND tahun = ?`,
+      [nomor, tahun]
+    );
+    await conn.execute(
+      `DELETE FROM trxsp2d WHERE no_sp2d = ? AND tahun = ?`,
+      [nomor, tahun]
+    );
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 /**
  * Verifikasi & Persetujuan SP2D (Kuasa BUD / Staf Verifikator)
  * Mendukung pembatalan kembali ke status "DRAFT"
@@ -724,7 +1198,45 @@ export async function verifySp2d(params: {
 }) {
   const { id, status, catatan_verifikasi, verifikatorNama, verifikatorNip } = params;
 
-  return await prisma.trhsp2d.update({
+  const cairCheckRows = await prisma.$queryRawUnsafe<Array<{ cair: number }>>(
+    `SELECT COALESCE(cair, 0) AS cair FROM trhsp2d WHERE id = $1 LIMIT 1`,
+    id
+  );
+  const currentCair = Number(cairCheckRows[0]?.cair || 0);
+  if (currentCair === 1 || currentCair === 3) {
+    throw new Error(
+      `Dokumen SP2D terkunci karena status Cair = ${currentCair} dan tidak dapat diubah.`
+    );
+  }
+
+  let isNihilApproved = false;
+
+  if (status === "DISETUJUI") {
+    const sp2dInfo = await prisma.trhsp2d.findUnique({
+      where: { id },
+      select: { jenis_sp2d: true },
+    });
+    const normalizedJenis = (sp2dInfo?.jenis_sp2d || "")
+      .toUpperCase()
+      .replace(/-/g, "_")
+      .trim();
+    const isNihilSp2d =
+      normalizedJenis === "TU_NIHIL" || normalizedJenis === "GU_NIHIL";
+
+    if (isNihilSp2d) {
+      isNihilApproved = true;
+    } else {
+      await syncSp2dToCmsWeb(id);
+    }
+  } else if (status === "DRAFT" || status === "DITOLAK") {
+    try {
+      await removeSp2dFromCmsWeb(id);
+    } catch (err) {
+      console.warn("Peringatan saat menghapus trxsp2d dari CMS_WEB:", err);
+    }
+  }
+
+  const updated = await prisma.trhsp2d.update({
     where: { id },
     data: {
       status,
@@ -734,6 +1246,20 @@ export async function verifySp2d(params: {
       tgl_verifikasi: status === "DRAFT" ? null : new Date(),
     },
   });
+
+  if (isNihilApproved) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE trhsp2d SET cair = 1, uraian = 'Cair', "updatedAt" = NOW() WHERE id = $1`,
+      id
+    );
+  } else if (status === "DRAFT" || status === "DITOLAK") {
+    await prisma.$executeRawUnsafe(
+      `UPDATE trhsp2d SET cair = 0, uraian = NULL, "updatedAt" = NOW() WHERE id = $1`,
+      id
+    );
+  }
+
+  return updated;
 }
 
 /**
@@ -748,7 +1274,7 @@ export async function updatePencairanSp2d(params: {
 }) {
   const { id, tgl_cair, no_transaksi_bank, isCair, keterangan } = params;
 
-  return await prisma.trhsp2d.update({
+  const updated = await prisma.trhsp2d.update({
     where: { id },
     data: {
       status: isCair ? "CAIR" : "DISETUJUI",
@@ -757,6 +1283,14 @@ export async function updatePencairanSp2d(params: {
       keterangan: keterangan || undefined,
     },
   });
+
+  await prisma.$executeRawUnsafe(
+    `UPDATE trhsp2d SET cair = $1, "updatedAt" = NOW() WHERE id = $2`,
+    isCair ? 1 : 0,
+    id
+  );
+
+  return updated;
 }
 
 /**

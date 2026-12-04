@@ -723,7 +723,8 @@ export default function SppManagementView({
     const paddedNoUrut = String(nextSeq).padStart(5, "0");
     const targetUnit = selectedUnit || availableUnits[0] || null;
     const kdUnitTarget = targetUnit?.kd_unit || selectedOpd.kd_skpd;
-    const jnsSppCode = jenisSpp.replace(/_/g, "-");
+    const jnsSppCode =
+      jenisSpp === "LS_BARANG_JASA" ? "LS-BJ" : jenisSpp.replace(/_/g, "-");
     const autoNo = `900/${paddedNoUrut}/${kdUnitTarget}/SPP/${jnsSppCode}/${tahunAnggaran}`;
     const isAutoUnitRecipient = [
       "UP",
