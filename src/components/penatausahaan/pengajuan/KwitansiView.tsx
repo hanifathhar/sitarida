@@ -421,6 +421,12 @@ export default function KwitansiView() {
         badge: "LS",
         badgeColor: "bg-amber-50 text-amber-700 border-amber-200 font-bold",
       },
+      {
+        value: "KKPD",
+        label: "KKPD - Pembayaran Kartu Kredit Pemerintah",
+        badge: "KKPD",
+        badgeColor: "bg-blue-50 text-blue-700 border-blue-200 font-bold",
+      },
     ],
     []
   );
@@ -477,9 +483,8 @@ export default function KwitansiView() {
       label: `${pg.rekanan} • ${formatRupiah(pg.total_nilai)}`,
       badge: pg.no_bukti,
       badgeColor: "bg-blue-50 text-blue-800 border-blue-200 font-mono font-bold",
-      subLabel: `BAP: ${pg.no_bap || "-"}${pg.tgl_bap ? ` (${pg.tgl_bap})` : ""}${
-        pg.keterangan ? ` • ${pg.keterangan}` : ""
-      }`,
+      subLabel: `BAP: ${pg.no_bap || "-"}${pg.tgl_bap ? ` (${pg.tgl_bap})` : ""}${pg.keterangan ? ` • ${pg.keterangan}` : ""
+        }`,
     }));
     if (
       formNoBuktiPengadaan &&
@@ -1934,16 +1939,17 @@ export default function KwitansiView() {
                       setCurrentPage(1);
                     }}
                     className="w-full h-10 px-3 text-xs font-semibold text-slate-700
-        bg-white border border-slate-200 rounded-xl shadow-sm
-        hover:border-rose-300 focus:border-rose-500
-        focus:ring-2 focus:ring-rose-100 outline-none
-        transition-all duration-200 cursor-pointer"
+                    bg-white border border-slate-200 rounded-xl shadow-sm
+                    hover:border-rose-300 focus:border-rose-500
+                    focus:ring-2 focus:ring-rose-100 outline-none
+                    transition-all duration-200 cursor-pointer"
                   >
                     <option value="SEMUA">Semua Beban</option>
                     <option value="UP">UP - Uang Persediaan</option>
                     <option value="GU">GU - Ganti Uang</option>
                     <option value="TU">TU - Tambah Uang</option>
                     <option value="LS">LS - Langsung</option>
+                    <option value="KKPD">KKPD - Kartu Kredit Pemerintah</option>
                   </select>
                 </div>
 

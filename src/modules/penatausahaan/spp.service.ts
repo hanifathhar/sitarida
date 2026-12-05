@@ -744,9 +744,17 @@ export async function saveSpp(data: SaveSppPayload, userNama?: string) {
         where: { tahunAnggaran, no_lpj: previousNoLpj },
         data: { status: "DRAFT" },
       });
+      await tx.trlpjKkpd.updateMany({
+        where: { tahunAnggaran, no_lpj: previousNoLpj },
+        data: { status: "DRAFT" },
+      });
     }
     if (isSppGu && no_lpj && no_lpj.trim()) {
       await tx.trlpj.updateMany({
+        where: { tahunAnggaran, no_lpj: no_lpj.trim() },
+        data: { status: "DIAJUKAN" },
+      });
+      await tx.trlpjKkpd.updateMany({
         where: { tahunAnggaran, no_lpj: no_lpj.trim() },
         data: { status: "DIAJUKAN" },
       });
@@ -801,6 +809,13 @@ export async function deleteSpp(id: string) {
 
     if (spp.no_lpj) {
       await tx.trlpj.updateMany({
+        where: {
+          tahunAnggaran: spp.tahunAnggaran,
+          no_lpj: spp.no_lpj,
+        },
+        data: { status: "DRAFT" },
+      });
+      await tx.trlpjKkpd.updateMany({
         where: {
           tahunAnggaran: spp.tahunAnggaran,
           no_lpj: spp.no_lpj,
@@ -1250,10 +1265,16 @@ export async function getAvailableLpjForSpp(params: {
     ];
   }
 
-  const lpjRows = await prisma.trlpj.findMany({
-    where: whereLpj,
-    orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }],
-  });
+  const lpjRows =
+    params.jenis_spp === "GU_KKPD"
+      ? await prisma.trlpjKkpd.findMany({
+          where: whereLpj,
+          orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }],
+        })
+      : await prisma.trlpj.findMany({
+          where: whereLpj,
+          orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }],
+        });
 
   // Ambil referensi program & kegiatan dari trdrka untuk opd terkait
   const opd = await prisma.opd.findUnique({

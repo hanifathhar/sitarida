@@ -196,6 +196,7 @@ function LpjContent({
       q.set("action", "next-nomor");
       q.set("opdId", selectedOpd.id);
       q.set("kdUnitOrSkpd", selectedUnit?.kd_unit || selectedOpd.kd_skpd);
+      q.set("jenis_lpj", isKkpd ? "KKPD" : jenisLpj);
       const res = await fetch(
         `/api/penatausahaan/bendahara-pengeluaran/lpj?${q.toString()}`
       );
@@ -209,7 +210,7 @@ function LpjContent({
   };
 
   const fetchAvailableSp2d = async () => {
-    if (!selectedOpd) return;
+    if (!selectedOpd || isKkpd) return;
     try {
       const q = new URLSearchParams();
       q.set("action", "available-sp2d");
@@ -242,7 +243,7 @@ function LpjContent({
       q.set("tgl_awal", tglAwal);
       q.set("tgl_akhir", tglAkhir);
       q.set("jenis_lpj", jenisLpj);
-      if (noSp2d) q.set("no_sp2d", noSp2d);
+      if (!isKkpd && noSp2d) q.set("no_sp2d", noSp2d);
       if (editingNoLpj) q.set("include_no_lpj", editingNoLpj);
       const res = await fetch(
         `/api/penatausahaan/bendahara-pengeluaran/lpj?${q.toString()}`
@@ -280,10 +281,10 @@ function LpjContent({
   }, [showModal, selectedOpd, selectedUnit, editingNoLpj]);
 
   useEffect(() => {
-    if (showModal) {
+    if (showModal && !isKkpd) {
       fetchAvailableSp2d();
     }
-  }, [showModal, selectedOpd, selectedUnit, jenisLpj]);
+  }, [showModal, selectedOpd, selectedUnit, jenisLpj, isKkpd]);
 
   useEffect(() => {
     if (showModal) {
@@ -306,7 +307,7 @@ function LpjContent({
       const res = await fetch(
         `/api/penatausahaan/bendahara-pengeluaran/lpj?no_lpj=${encodeURIComponent(
           deleteTarget.no_lpj
-        )}`,
+        )}&jenis_lpj=${encodeURIComponent(isKkpd ? "KKPD" : "REGULAR")}`,
         { method: "DELETE" }
       );
       const json = await res.json();
@@ -368,7 +369,11 @@ function LpjContent({
     }
 
     if (selectedTransoutIds.length === 0) {
-      setFormError("Pilih minimal 1 transaksi SPJ pada rentang tanggal tersebut.");
+      setFormError(
+        isKkpd
+          ? "Pilih minimal 1 kuitansi KKPD pada rentang tanggal tersebut."
+          : "Pilih minimal 1 transaksi SPJ pada rentang tanggal tersebut."
+      );
       return;
     }
 
@@ -392,7 +397,7 @@ function LpjContent({
           nm_unit: selectedUnit?.nm_unit || undefined,
           unitKerjaId: selectedUnit?.id || undefined,
           no_lpj: noLpj || undefined,
-          no_sp2d: noSp2d || undefined,
+          no_sp2d: isKkpd ? undefined : noSp2d || undefined,
           tgl_lpj: tglLpj,
           tgl_awal: tglAwal,
           tgl_akhir: tglAkhir,
@@ -447,8 +452,9 @@ function LpjContent({
         ? new Date(item.tgl_lpj).toISOString().split("T")[0]
         : new Date().toISOString().split("T")[0]
     );
-    const defaultUp =
-      Number(item.sp2d_nilai) > 0
+    const defaultUp = isKkpd
+      ? Number(item.nominal_up_kkpd) || 0
+      : Number(item.sp2d_nilai) > 0
         ? Number(item.sp2d_nilai)
         : Number(item.total_belanja) || 0;
     setCfgJumlahUp(String(defaultUp));
@@ -639,7 +645,7 @@ function LpjContent({
           <h2>${skpdNama}</h2>
           <h3>LAPORAN PERTANGGUNG JAWABAN UANG PERSEDIAAN (${item.jenis_lpj})</h3>
           <p>Periode ${tglAwalStr} S/d ${tglAkhirStr}</p>
-          <p>No. LPJ: ${item.no_lpj || "-"} &nbsp;|&nbsp; No. SP2D: ${item.no_sp2d || "-"}</p>
+          <p>No. LPJ: ${item.no_lpj || "-"}${isKkpd ? "" : ` &nbsp;|&nbsp; No. SP2D: ${item.no_sp2d || "-"}`}</p>
         </div>
 
         <table class="lpj">
@@ -661,7 +667,7 @@ function LpjContent({
             </tr>
             <tr class="bold-row">
               <td></td>
-              <td>Jumlah Uang Persediaan (Rp)</td>
+              <td>${isKkpd ? "Nilai Uang Persediaan KKPD (Rp)" : "Jumlah Uang Persediaan (Rp)"}</td>
               <td class="text-right">${formatNum(jumlahUp)}</td>
             </tr>
             <tr class="bold-row">
@@ -1003,7 +1009,7 @@ function LpjContent({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={`grid grid-cols-1 ${isKkpd ? "" : "md:grid-cols-2"} gap-4`}>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
                     Nomor LPJ
@@ -1012,29 +1018,35 @@ function LpjContent({
                     type="text"
                     value={noLpj}
                     onChange={(e) => setNoLpj(e.target.value)}
-                    placeholder="00001/[kd_unit]/LPJ/2026"
+                    placeholder={
+                      isKkpd
+                        ? "00001/[kd_unit]/LPJ-KKPD/2026"
+                        : "00001/[kd_unit]/LPJ/2026"
+                    }
                     className="w-full text-xs px-3 py-2 border rounded-lg focus:ring-1 focus:ring-[#5E0E14] focus:outline-none font-mono"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Nomor SP2D
-                  </label>
-                  <SearchableSelect
-                    options={sp2dOptions.map((s) => ({
-                      value: s.no_sp2d,
-                      label: "",
-                      badge: s.no_sp2d,
-                      subLabel: ``,
-                    }))}
-                    value={noSp2d}
-                    onChange={(val) => setNoSp2d(val)}
-                    placeholder="-- Semua / Pilih No. SP2D --"
-                    searchPlaceholder="Cari nomor atau keperluan SP2D..."
-                    clearLabel=""
-                    allowClear
-                  />
-                </div>
+                {!isKkpd && (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Nomor SP2D
+                    </label>
+                    <SearchableSelect
+                      options={sp2dOptions.map((s) => ({
+                        value: s.no_sp2d,
+                        label: "",
+                        badge: s.no_sp2d,
+                        subLabel: ``,
+                      }))}
+                      value={noSp2d}
+                      onChange={(val) => setNoSp2d(val)}
+                      placeholder="-- Semua / Pilih No. SP2D --"
+                      searchPlaceholder="Cari nomor atau keperluan SP2D..."
+                      clearLabel=""
+                      allowClear
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1082,7 +1094,9 @@ function LpjContent({
                 <div className="bg-gray-50 px-3.5 py-2.5 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-800">
-                      Daftar Transaksi SPJ ({jenisLpj}) Belum di-LPJ-kan
+                      {isKkpd
+                        ? "Daftar Kuitansi KKPD (Status DIAJUKAN) Belum di-LPJ-kan"
+                        : `Daftar Transaksi SPJ (${jenisLpj}) Belum di-LPJ-kan`}
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                       {selectedTransoutIds.length} / {availableTransouts.length} dipilih
@@ -1129,7 +1143,9 @@ function LpjContent({
                             className="accent-[#5E0E14] cursor-pointer"
                           />
                         </th>
-                        <th className="px-3 py-2 w-36">No. Bukti</th>
+                        <th className="px-3 py-2 w-36">
+                          {isKkpd ? "No. Kuitansi" : "No. Bukti"}
+                        </th>
                         <th className="px-3 py-2 w-24">Tanggal</th>
                         <th className="px-3 py-2">Uraian Belanja</th>
                         <th className="px-3 py-2 text-right w-32">Nilai (Rp)</th>
@@ -1140,13 +1156,17 @@ function LpjContent({
                         <tr>
                           <td colSpan={5} className="py-6 text-center text-gray-400">
                             <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-1" />
-                            Menarik data transaksi dari trhtransout...
+                            {isKkpd
+                              ? "Menarik data kuitansi KKPD dari tbl_kwitansi..."
+                              : "Menarik data transaksi dari trhtransout..."}
                           </td>
                         </tr>
                       ) : availableTransouts.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-6 text-center text-gray-400">
-                            Tidak ada transaksi {jenisLpj} yang belum di-LPJ-kan pada rentang tanggal ini.
+                            {isKkpd
+                              ? "Tidak ada kuitansi KKPD berstatus DIAJUKAN pada rentang tanggal ini."
+                              : `Tidak ada transaksi ${jenisLpj} yang belum di-LPJ-kan pada rentang tanggal ini.`}
                           </td>
                         </tr>
                       ) : (
@@ -1361,11 +1381,13 @@ function LpjContent({
                     <div className="flex items-center gap-2 mb-2">
                       <Receipt className="w-3.5 h-3.5 text-slate-600" />
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Nomor SP2D
+                        {isKkpd ? "Nilai UP KKPD (OPD)" : "Nomor SP2D"}
                       </span>
                     </div>
                     <p className="text-sm font-bold font-mono text-slate-800 break-all">
-                      {printItem.no_sp2d || "-"}
+                      {isKkpd
+                        ? formatRupiah(Number(printItem.nominal_up_kkpd) || 0)
+                        : printItem.no_sp2d || "-"}
                     </p>
                   </div>
                 </div>

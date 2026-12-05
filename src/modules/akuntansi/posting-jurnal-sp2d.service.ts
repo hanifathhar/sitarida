@@ -120,7 +120,7 @@ export async function postJurnalSp2d(
         tabel: string;
       }> = [];
 
-      if (jenisSp2d === "UP" || jenisSp2d === "TU" || jenisSp2d === "UP_KKPD") {
+      if (jenisSp2d === "UP" || jenisSp2d === "TU") {
         const nilai = Number(row.nilai) || 0;
         detailLines.push(
           {
@@ -218,7 +218,13 @@ export async function postJurnalSp2d(
           const kdSub = d.kd_sub_kegiatan || "";
           const nmSub = d.nm_sub_kegiatan || "";
 
-          if (jenisSp2d === "LS_GAJI" || jenisSp2d === "LS_BARANG_JASA") {
+          if (
+            jenisSp2d === "LS_GAJI" ||
+            jenisSp2d === "LS_BARANG_JASA" ||
+            jenisSp2d === "UP_KKPD" ||
+            jenisSp2d === "GU_KKPD" ||
+            jenisSp2d === "KKPD"
+          ) {
             const rekKey = d.kd_rek6.slice(0, 17).trim();
             const srcRek = sourceRekMap.get(rekKey);
             const isAset =
@@ -320,7 +326,7 @@ export async function postJurnalSp2d(
               }
             );
           } else {
-            // GU, GU_KKPD, TU_NIHIL, GU_NIHIL -> LRA: D (Belanja), K (Estimasi Perubahan SAL)
+            // GU, TU_NIHIL, GU_NIHIL -> LRA: D (Belanja), K (Estimasi Perubahan SAL)
             detailLines.push(
               {
                 tahunAnggaran: row.tahunAnggaran,

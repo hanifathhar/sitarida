@@ -155,7 +155,15 @@ export default function Sp2dPrintModal({ data, onClose }: Sp2dPrintModalProps) {
               <div className="border-b border-black px-2 py-1 text-[10px]">
                 <span>Nomor Bank : </span>
                 <span className="font-mono font-medium">
-                  {data.no_transaksi_bank || "005586"}
+                  {(() => {
+                    const parts = String(data.no_sp2d || "").split("/");
+                    if (parts[0] && /^\d+$/.test(parts[0].trim())) {
+                      return parts[0].trim();
+                    }
+                    const alt = parts[2]?.trim();
+                    if (alt && /^\d+$/.test(alt)) return alt;
+                    return data.no_transaksi_bank || "-";
+                  })()}
                 </span>
               </div>
 

@@ -116,6 +116,7 @@ model Opd {
   strpotList        Trhstrpot[]
   rekalList         Trhrekal[]
   lpjList           Trlpj[]
+  lpjKkpdList       TrlpjKkpd[]
   kwitansiList      TblKwitansi[]
   pengembalianList  TblPengembalian[]
 
@@ -1366,6 +1367,41 @@ model Trlpj {
   @@map("trlpj")
 }
 
+model TrlpjKkpd {
+  id              String      @id @default(uuid())
+  tahunAnggaran   Int
+  no_lpj          String      // No LPJ KKPD
+  tgl_lpj         DateTime
+  tgl_awal        DateTime    // Rentang awal transaksi
+  tgl_akhir       DateTime    // Rentang akhir transaksi
+  jenis_lpj       String      @default("KKPD") // KKPD
+  no_sp2d         String?
+  kd_skpd         String
+  nm_skpd         String
+  opdId           String
+  kd_unit         String?
+  nm_unit         String?
+  unitKerjaId     String?
+  no_bukti        String
+  tgl_bukti       String
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  nilai           Decimal     @default(0) @db.Decimal(18, 2)
+  keterangan      String      @db.Text
+  status          String      @default("DRAFT") // DRAFT, DIAJUKAN, DISETUJUI, DITOLAK
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  opd             Opd         @relation(fields: [opdId], references: [id], onDelete: Cascade)
+
+  @@index([tahunAnggaran, no_lpj])
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([jenis_lpj])
+  @@map("trlpj_kkpd")
+}
+
 model DocumentAttachment {
   id           String   @id @default(uuid())
   entitasTipe  String
@@ -1456,6 +1492,7 @@ model TblKwitansi {
   bendaharaNip     String?
   cair             Int      @default(0) // 0 = Belum Cair, 1 = Sudah Cair
   status           String   @default("DRAFT") // DRAFT, DIAJUKAN, DISETUJUI, DITOLAK, DIBUKUKAN
+  no_lpj           String?
   tgl_persetujuan  DateTime?
   catatan          String?  @db.Text
   createdAt        DateTime @default(now())
@@ -1473,6 +1510,7 @@ model TblKwitansi {
   @@index([kd_rek6])
   @@index([pptkUserId])
   @@index([status])
+  @@index([no_lpj])
   @@map("tbl_kwitansi")
 }
 

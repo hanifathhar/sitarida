@@ -332,8 +332,6 @@ export const bendaharaPengeluaranService = {
         "TU",
         "TU_NIHIL",
         "TU-NIHIL",
-        "UP_KKPD",
-        "GU_KKPD",
       ].includes(jenisUpper);
 
       const isDibukukan = Boolean(
@@ -497,8 +495,6 @@ export const bendaharaPengeluaranService = {
       "TU",
       "TU_NIHIL",
       "TU-NIHIL",
-      "UP_KKPD",
-      "GU_KKPD",
     ].includes(jenisUpper);
 
     if (
@@ -715,8 +711,6 @@ export const bendaharaPengeluaranService = {
       "TU",
       "TU_NIHIL",
       "TU-NIHIL",
-      "UP_KKPD",
-      "GU_KKPD",
     ].includes(jenisUpper);
 
     if (
@@ -3501,7 +3495,7 @@ export const bendaharaPengeluaranService = {
   },
 
   // ---------------------------------------------------------------------------
-  // 9 & 10. LPJ & LPJ-KKPD (trlpj)
+  // 9 & 10. LPJ (trlpj) & LPJ-KKPD (trlpj_kkpd)
   // ---------------------------------------------------------------------------
   async getLpjList(params: {
     tahunAnggaran: number;
@@ -3509,37 +3503,81 @@ export const bendaharaPengeluaranService = {
     kd_unit?: string;
     jenis_lpj?: string; // "REGULAR" | "UP" | "GU" | "TU" | "KKPD"
   }) {
-    const where: Prisma.TrlpjWhereInput = {
-      tahunAnggaran: params.tahunAnggaran,
-    };
-    if (params.opdId && params.opdId !== "ALL") {
-      where.opdId = params.opdId;
-    }
-    if (params.kd_unit && params.kd_unit !== "ALL") {
-      where.kd_unit = params.kd_unit;
-    }
-    if (params.jenis_lpj === "REGULAR") {
-      where.jenis_lpj = { in: ["UP", "GU", "TU"] };
-    } else if (params.jenis_lpj && params.jenis_lpj !== "ALL") {
-      where.jenis_lpj = params.jenis_lpj;
-    }
+    const isKkpd = (params.jenis_lpj || "").toUpperCase() === "KKPD";
 
-    const rows = await prisma.trlpj.findMany({
-      where,
-      include: {
-        opd: { select: { kd_skpd: true, nm_skpd: true } },
-      },
-      orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }, { no_bukti: "asc" }],
-    });
+    let rows: Array<{
+      id: string;
+      no_lpj: string;
+      tgl_lpj: Date;
+      tgl_awal: Date;
+      tgl_akhir: Date;
+      jenis_lpj: string;
+      no_sp2d: string | null;
+      opdId: string;
+      kd_skpd: string;
+      nm_skpd: string;
+      kd_unit: string | null;
+      nm_unit: string | null;
+      no_bukti: string;
+      tgl_bukti: string;
+      kd_sub_kegiatan: string;
+      nm_sub_kegiatan: string;
+      kd_rek6: string;
+      nm_rek6: string;
+      nilai: Prisma.Decimal;
+      keterangan: string;
+      status: string;
+    }> = [];
+
+    if (isKkpd) {
+      const whereKkpd: Prisma.TrlpjKkpdWhereInput = {
+        tahunAnggaran: params.tahunAnggaran,
+      };
+      if (params.opdId && params.opdId !== "ALL") {
+        whereKkpd.opdId = params.opdId;
+      }
+      if (params.kd_unit && params.kd_unit !== "ALL") {
+        whereKkpd.kd_unit = params.kd_unit;
+      }
+      rows = await prisma.trlpjKkpd.findMany({
+        where: whereKkpd,
+        orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }, { no_bukti: "asc" }],
+      });
+    } else {
+      const where: Prisma.TrlpjWhereInput = {
+        tahunAnggaran: params.tahunAnggaran,
+      };
+      if (params.opdId && params.opdId !== "ALL") {
+        where.opdId = params.opdId;
+      }
+      if (params.kd_unit && params.kd_unit !== "ALL") {
+        where.kd_unit = params.kd_unit;
+      }
+      if (params.jenis_lpj === "REGULAR") {
+        where.jenis_lpj = { in: ["UP", "GU", "TU"] };
+      } else if (params.jenis_lpj && params.jenis_lpj !== "ALL") {
+        where.jenis_lpj = params.jenis_lpj;
+      }
+
+      rows = await prisma.trlpj.findMany({
+        where,
+        include: {
+          opd: { select: { kd_skpd: true, nm_skpd: true } },
+        },
+        orderBy: [{ tgl_lpj: "desc" }, { no_lpj: "desc" }, { no_bukti: "asc" }],
+      });
+    }
 
     const sp2dNos = Array.from(
       new Set(rows.map((r) => r.no_sp2d).filter(Boolean) as string[])
     );
     const lpjNos = Array.from(new Set(rows.map((r) => r.no_lpj)));
+    const opdIds = Array.from(new Set(rows.map((r) => r.opdId)));
     const sp2dMap = new Map<string, number>();
     const sppByLpjMap = new Map<string, string>();
+    const upKkpdMap = new Map<string, number>();
 
-    const [sp2ds, linkedSpps] = await Promise.all([
+    const [sp2ds, linkedSpps, penetapanUps] = await Promise.all([
       sp2dNos.length > 0
         ? prisma.trhsp2d.findMany({
             where: { tahunAnggaran: params.tahunAnggaran, no_sp2d: { in: sp2dNos } },
@@ -3556,10 +3594,22 @@ export const bendaharaPengeluaranService = {
             select: { no_lpj: true, no_spp: true },
           })
         : Promise.resolve([]),
+      isKkpd && opdIds.length > 0
+        ? prisma.penetapanUp.findMany({
+            where: {
+              tahunAnggaran: params.tahunAnggaran,
+              opdId: { in: opdIds },
+            },
+            select: { opdId: true, nominalKkpd: true },
+          })
+        : Promise.resolve([]),
     ]);
     sp2ds.forEach((s) => sp2dMap.set(s.no_sp2d, Number(s.nilai) || 0));
     linkedSpps.forEach((s) => {
       if (s.no_lpj) sppByLpjMap.set(s.no_lpj, s.no_spp);
+    });
+    penetapanUps.forEach((p) => {
+      upKkpdMap.set(p.opdId, Number(p.nominalKkpd) || 0);
     });
 
     const grouped = new Map<string, any>();
@@ -3587,6 +3637,7 @@ export const bendaharaPengeluaranService = {
           jenis_lpj: r.jenis_lpj,
           no_sp2d: r.no_sp2d || null,
           sp2d_nilai: r.no_sp2d ? sp2dMap.get(r.no_sp2d) || 0 : 0,
+          nominal_up_kkpd: isKkpd ? upKkpdMap.get(r.opdId) || 0 : 0,
           no_spp: sppByLpjMap.get(r.no_lpj) || null,
           isLockedBySpp: sppByLpjMap.has(r.no_lpj),
           kd_skpd: r.kd_skpd,
@@ -3618,15 +3669,23 @@ export const bendaharaPengeluaranService = {
       tahunAnggaran: number;
       opdId: string;
       kdUnitOrSkpd?: string;
+      jenis_lpj?: string;
     },
     tx?: Prisma.TransactionClient
   ) {
     const db = tx || prisma;
-    const distinctLpjs = await db.trlpj.findMany({
-      where: { tahunAnggaran: params.tahunAnggaran, opdId: params.opdId },
-      distinct: ["no_lpj"],
-      select: { no_lpj: true },
-    });
+    const isKkpd = (params.jenis_lpj || "").toUpperCase() === "KKPD";
+    const distinctLpjs = isKkpd
+      ? await db.trlpjKkpd.findMany({
+          where: { tahunAnggaran: params.tahunAnggaran, opdId: params.opdId },
+          distinct: ["no_lpj"],
+          select: { no_lpj: true },
+        })
+      : await db.trlpj.findMany({
+          where: { tahunAnggaran: params.tahunAnggaran, opdId: params.opdId },
+          distinct: ["no_lpj"],
+          select: { no_lpj: true },
+        });
 
     let maxSeq = 0;
     for (const item of distinctLpjs) {
@@ -3643,7 +3702,8 @@ export const bendaharaPengeluaranService = {
       /[^a-zA-Z0-9.-]/g,
       ""
     );
-    const generatedNoLpj = `${urut}/${unitPart}/LPJ/${params.tahunAnggaran}`;
+    const label = isKkpd ? "LPJ-KKPD" : "LPJ";
+    const generatedNoLpj = `${urut}/${unitPart}/${label}/${params.tahunAnggaran}`;
 
     return { nextSeq, generatedNoLpj };
   },
@@ -3704,10 +3764,61 @@ export const bendaharaPengeluaranService = {
     end.setUTCHours(23, 59, 59, 999);
 
     const jenisUpper = (params.jenis_lpj || "GU").toUpperCase();
-    const jenisVariants =
-      jenisUpper === "KKPD"
-        ? ["KKPD", "UP_KKPD", "GU_KKPD"]
-        : [jenisUpper];
+
+    if (jenisUpper === "KKPD") {
+      const kwWhere: Prisma.TblKwitansiWhereInput = {
+        tahunAnggaran: params.tahunAnggaran,
+        opdId: params.opdId,
+        jns_beban: "KKPD",
+        tanggal: {
+          gte: start,
+          lte: end,
+        },
+        ...(params.include_no_lpj
+          ? {
+              OR: [
+                { status: "DIAJUKAN", no_lpj: null },
+                { no_lpj: params.include_no_lpj },
+              ],
+            }
+          : {
+              status: "DIAJUKAN",
+              no_lpj: null,
+            }),
+      };
+
+      if (params.kd_unit && params.kd_unit !== "ALL") {
+        kwWhere.kd_unit = params.kd_unit;
+      }
+
+      const kwList = await prisma.tblKwitansi.findMany({
+        where: kwWhere,
+        orderBy: [{ tanggal: "asc" }, { nomor: "asc" }],
+      });
+
+      return kwList.map((k) => ({
+        id: k.id,
+        no_bukti: k.nomor,
+        tgl_bukti: k.tanggal,
+        jenis_beban: k.jns_beban,
+        no_lpj: k.no_lpj || null,
+        uraian: k.uraian,
+        total: Number(k.nilai) || 0,
+        rincian: [
+          {
+            id: k.id,
+            kd_sub_kegiatan: k.kd_sub_kegiatan || "-",
+            nm_sub_kegiatan: k.nm_sub_kegiatan || "-",
+            kd_rek6: k.kd_rek6,
+            nm_rek6: k.nm_rek6,
+            nilai: Number(k.nilai) || 0,
+            keterangan: k.uraian,
+          },
+        ],
+      }));
+    }
+
+    const jenisVariants = [jenisUpper];
 
     const unlinkedCondition: Prisma.TrhtransoutWhereInput = {
       lpjId: null,
@@ -3784,6 +3895,102 @@ export const bendaharaPengeluaranService = {
     if (!opd) throw new Error("OPD tidak valid");
 
     const selectedIds = payload.transoutIds || [];
+    const isKkpd = (payload.jenis_lpj || "").toUpperCase() === "KKPD";
+
+    if (isKkpd) {
+      if (selectedIds.length === 0) {
+        throw new Error("Pilih minimal 1 kuitansi KKPD untuk dibuatkan LPJ-KKPD.");
+      }
+
+      return await prisma.$transaction(async (tx) => {
+        const kwList = await tx.tblKwitansi.findMany({
+          where: {
+            id: { in: selectedIds },
+            tahunAnggaran: payload.tahunAnggaran,
+            opdId: opd.id,
+            jns_beban: "KKPD",
+          },
+          orderBy: [{ tanggal: "asc" }, { nomor: "asc" }],
+        });
+
+        if (kwList.length === 0) {
+          throw new Error("Kuitansi KKPD yang dipilih tidak ditemukan.");
+        }
+
+        const invalidKw = kwList.find(
+          (k) => k.status !== "DIAJUKAN" || Boolean(k.no_lpj)
+        );
+        if (invalidKw) {
+          throw new Error(
+            invalidKw.no_lpj
+              ? `Kuitansi ${invalidKw.nomor} sudah terdaftar di LPJ-KKPD (${invalidKw.no_lpj}).`
+              : `Kuitansi ${invalidKw.nomor} berstatus ${invalidKw.status} (harus DIAJUKAN).`
+          );
+        }
+
+        let noLpj = payload.no_lpj?.trim();
+        if (!noLpj) {
+          const { generatedNoLpj } = await this.getNextNoLpj(
+            {
+              tahunAnggaran: payload.tahunAnggaran,
+              opdId: opd.id,
+              kdUnitOrSkpd: payload.kd_unit || opd.kd_skpd,
+              jenis_lpj: "KKPD",
+            },
+            tx
+          );
+          noLpj = generatedNoLpj;
+        }
+
+        const tglLpj = new Date(payload.tgl_lpj);
+        const tglAwal = new Date(payload.tgl_awal);
+        const tglAkhir = new Date(payload.tgl_akhir);
+
+        let totalInserted = 0;
+        for (const k of kwList) {
+          const tglBuktiStr = new Date(k.tanggal).toISOString().split("T")[0];
+          await tx.trlpjKkpd.create({
+            data: {
+              tahunAnggaran: payload.tahunAnggaran,
+              no_lpj: noLpj,
+              tgl_lpj: tglLpj,
+              tgl_awal: tglAwal,
+              tgl_akhir: tglAkhir,
+              jenis_lpj: "KKPD",
+              no_sp2d: null,
+              kd_skpd: k.kd_skpd || opd.kd_skpd,
+              nm_skpd: k.nm_skpd || opd.nm_skpd,
+              opdId: opd.id,
+              kd_unit: k.kd_unit || payload.kd_unit || null,
+              nm_unit: k.nm_unit || payload.nm_unit || null,
+              unitKerjaId: k.unitKerjaId || payload.unitKerjaId || null,
+              no_bukti: k.nomor,
+              tgl_bukti: tglBuktiStr,
+              kd_sub_kegiatan: k.kd_sub_kegiatan || "-",
+              nm_sub_kegiatan: k.nm_sub_kegiatan || "-",
+              kd_rek6: k.kd_rek6,
+              nm_rek6: k.nm_rek6,
+              nilai: k.nilai,
+              keterangan: payload.keterangan || k.uraian,
+              status: "DRAFT",
+            },
+          });
+          totalInserted += 1;
+        }
+
+        await tx.tblKwitansi.updateMany({
+          where: { id: { in: kwList.map((k) => k.id) } },
+          data: {
+            status: "DISETUJUI",
+            no_lpj: noLpj,
+            tgl_persetujuan: new Date(),
+          },
+        });
+
+        return { no_lpj: noLpj, count: totalInserted };
+      });
+    }
+
     if (selectedIds.length === 0) {
       throw new Error("Pilih minimal 1 transaksi SPJ untuk dibuatkan LPJ.");
     }
@@ -3934,6 +4141,111 @@ export const bendaharaPengeluaranService = {
       );
     }
 
+    const isKkpd = (payload.jenis_lpj || "").toUpperCase() === "KKPD";
+
+    if (isKkpd) {
+      if (selectedIds.length === 0) {
+        throw new Error("Pilih minimal 1 kuitansi KKPD untuk LPJ-KKPD ini.");
+      }
+
+      return await prisma.$transaction(async (tx) => {
+        // 1. Kembalikan status kuitansi lama menjadi DIAJUKAN dan lepas no_lpj
+        await tx.tblKwitansi.updateMany({
+          where: {
+            tahunAnggaran: payload.tahunAnggaran,
+            no_lpj: payload.original_no_lpj,
+          },
+          data: {
+            status: "DIAJUKAN",
+            no_lpj: null,
+            tgl_persetujuan: null,
+          },
+        });
+
+        // 2. Hapus baris trlpj_kkpd lama
+        await tx.trlpjKkpd.deleteMany({
+          where: {
+            tahunAnggaran: payload.tahunAnggaran,
+            no_lpj: payload.original_no_lpj,
+          },
+        });
+
+        // 3. Validasi & insert ulang
+        const kwList = await tx.tblKwitansi.findMany({
+          where: {
+            id: { in: selectedIds },
+            tahunAnggaran: payload.tahunAnggaran,
+            opdId: opd.id,
+            jns_beban: "KKPD",
+          },
+          orderBy: [{ tanggal: "asc" }, { nomor: "asc" }],
+        });
+
+        if (kwList.length === 0) {
+          throw new Error("Kuitansi KKPD yang dipilih tidak ditemukan.");
+        }
+
+        const invalidKw = kwList.find(
+          (k) => k.status !== "DIAJUKAN" || Boolean(k.no_lpj)
+        );
+        if (invalidKw) {
+          throw new Error(
+            invalidKw.no_lpj
+              ? `Kuitansi ${invalidKw.nomor} sudah terdaftar di LPJ-KKPD lain (${invalidKw.no_lpj}).`
+              : `Kuitansi ${invalidKw.nomor} berstatus ${invalidKw.status} (harus DIAJUKAN).`
+          );
+        }
+
+        const noLpj = payload.no_lpj?.trim() || payload.original_no_lpj;
+        const tglLpj = new Date(payload.tgl_lpj);
+        const tglAwal = new Date(payload.tgl_awal);
+        const tglAkhir = new Date(payload.tgl_akhir);
+
+        let totalInserted = 0;
+        for (const k of kwList) {
+          const tglBuktiStr = new Date(k.tanggal).toISOString().split("T")[0];
+          await tx.trlpjKkpd.create({
+            data: {
+              tahunAnggaran: payload.tahunAnggaran,
+              no_lpj: noLpj,
+              tgl_lpj: tglLpj,
+              tgl_awal: tglAwal,
+              tgl_akhir: tglAkhir,
+              jenis_lpj: "KKPD",
+              no_sp2d: null,
+              kd_skpd: k.kd_skpd || opd.kd_skpd,
+              nm_skpd: k.nm_skpd || opd.nm_skpd,
+              opdId: opd.id,
+              kd_unit: k.kd_unit || payload.kd_unit || null,
+              nm_unit: k.nm_unit || payload.nm_unit || null,
+              unitKerjaId: k.unitKerjaId || payload.unitKerjaId || null,
+              no_bukti: k.nomor,
+              tgl_bukti: tglBuktiStr,
+              kd_sub_kegiatan: k.kd_sub_kegiatan || "-",
+              nm_sub_kegiatan: k.nm_sub_kegiatan || "-",
+              kd_rek6: k.kd_rek6,
+              nm_rek6: k.nm_rek6,
+              nilai: k.nilai,
+              keterangan: payload.keterangan || k.uraian,
+              status: "DRAFT",
+            },
+          });
+          totalInserted += 1;
+        }
+
+        await tx.tblKwitansi.updateMany({
+          where: { id: { in: kwList.map((k) => k.id) } },
+          data: {
+            status: "DISETUJUI",
+            no_lpj: noLpj,
+            tgl_persetujuan: new Date(),
+          },
+        });
+
+        return { no_lpj: noLpj, count: totalInserted };
+      });
+    }
+
     return await prisma.$transaction(async (tx) => {
       // 1. Lepas ikatan lama
       await tx.trhtransout.updateMany({
@@ -4049,7 +4361,11 @@ export const bendaharaPengeluaranService = {
     });
   },
 
-  async deleteLpj(params: { tahunAnggaran: number; no_lpj: string }) {
+  async deleteLpj(params: {
+    tahunAnggaran: number;
+    no_lpj: string;
+    jenis_lpj?: string;
+  }) {
     const linkedSpp = await prisma.trhspp.findFirst({
       where: {
         tahunAnggaran: params.tahunAnggaran,
@@ -4062,6 +4378,38 @@ export const bendaharaPengeluaranService = {
       throw new Error(
         `LPJ ${params.no_lpj} sudah dibuatkan SPP (${linkedSpp.no_spp}) sehingga terkunci dan tidak dapat dihapus.`
       );
+    }
+
+    const isKkpd =
+      (params.jenis_lpj || "").toUpperCase() === "KKPD" ||
+      Boolean(
+        await prisma.trlpjKkpd.findFirst({
+          where: { tahunAnggaran: params.tahunAnggaran, no_lpj: params.no_lpj },
+          select: { id: true },
+        })
+      );
+
+    if (isKkpd) {
+      return await prisma.$transaction(async (tx) => {
+        await tx.tblKwitansi.updateMany({
+          where: {
+            tahunAnggaran: params.tahunAnggaran,
+            no_lpj: params.no_lpj,
+          },
+          data: {
+            status: "DIAJUKAN",
+            no_lpj: null,
+            tgl_persetujuan: null,
+          },
+        });
+
+        return await tx.trlpjKkpd.deleteMany({
+          where: {
+            tahunAnggaran: params.tahunAnggaran,
+            no_lpj: params.no_lpj,
+          },
+        });
+      });
     }
 
     return await prisma.$transaction(async (tx) => {

@@ -426,11 +426,6 @@ export default function AppShell({
       perm: "menu:penatausahaan:spp-ls-barang-jasa",
     },
     {
-      label: "SPP-UP KKPD",
-      href: "/penatausahaan/spp/up-kkpd",
-      perm: "menu:penatausahaan:spp-up-kkpd",
-    },
-    {
       label: "SPP-GU KKPD",
       href: "/penatausahaan/spp/gu-kkpd",
       perm: "menu:penatausahaan:spp-gu-kkpd",
@@ -1381,8 +1376,8 @@ export default function AppShell({
                           type="button"
                           onClick={() => setPostingJurnalDropdownOpen((prev) => !prev)}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/posting-jurnal")
-                              ? "bg-[#7A121A] text-white font-bold"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-[#7A121A] text-white font-bold"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <div className="flex items-center gap-2.5">
@@ -1405,8 +1400,8 @@ export default function AppShell({
                                   href={sub.href}
                                   onClick={() => setSidebarOpen(false)}
                                   className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
-                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
                                     }`}
                                 >
                                   <span
@@ -1429,14 +1424,14 @@ export default function AppShell({
                           href="/akuntansi/jurnal-penyesuaian"
                           onClick={() => setSidebarOpen(false)}
                           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/jurnal-penyesuaian"
-                              ? "bg-white text-[#88131A] font-bold shadow-sm"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-white text-[#88131A] font-bold shadow-sm"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <FileText
                             className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/jurnal-penyesuaian"
-                                ? "text-[#88131A]"
-                                : "text-amber-200"
+                              ? "text-[#88131A]"
+                              : "text-amber-200"
                               }`}
                           />
                           <span className="truncate">Jurnal Penyesuaian</span>
@@ -1450,14 +1445,14 @@ export default function AppShell({
                           href="/akuntansi/buku-besar"
                           onClick={() => setSidebarOpen(false)}
                           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/buku-besar"
-                              ? "bg-white text-[#88131A] font-bold shadow-sm"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-white text-[#88131A] font-bold shadow-sm"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <FileText
                             className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/buku-besar"
-                                ? "text-[#88131A]"
-                                : "text-amber-200"
+                              ? "text-[#88131A]"
+                              : "text-amber-200"
                               }`}
                           />
                           <span className="truncate">Buku Besar</span>
@@ -1471,14 +1466,14 @@ export default function AppShell({
                           href="/akuntansi/saldo-awal"
                           onClick={() => setSidebarOpen(false)}
                           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/saldo-awal"
-                              ? "bg-white text-[#88131A] font-bold shadow-sm"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-white text-[#88131A] font-bold shadow-sm"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <FileText
                             className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/saldo-awal"
-                                ? "text-[#88131A]"
-                                : "text-amber-200"
+                              ? "text-[#88131A]"
+                              : "text-amber-200"
                               }`}
                           />
                           <span className="truncate">Input Saldo Awal</span>
@@ -1492,14 +1487,14 @@ export default function AppShell({
                           href="/akuntansi/neraca-saldo"
                           onClick={() => setSidebarOpen(false)}
                           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname === "/akuntansi/neraca-saldo"
-                              ? "bg-white text-[#88131A] font-bold shadow-sm"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-white text-[#88131A] font-bold shadow-sm"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <FileText
                             className={`w-3.5 h-3.5 shrink-0 ${pathname === "/akuntansi/neraca-saldo"
-                                ? "text-[#88131A]"
-                                : "text-amber-200"
+                              ? "text-[#88131A]"
+                              : "text-amber-200"
                               }`}
                           />
                           <span className="truncate">Neraca Saldo</span>
@@ -1512,8 +1507,8 @@ export default function AppShell({
                           type="button"
                           onClick={() => setLaporanKeuanganDropdownOpen((prev) => !prev)}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan")
-                              ? "bg-[#7A121A] text-white font-bold"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            ? "bg-[#7A121A] text-white font-bold"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
                         >
                           <div className="flex items-center gap-2.5">
@@ -1536,8 +1531,8 @@ export default function AppShell({
                                   href={sub.href}
                                   onClick={() => setSidebarOpen(false)}
                                   className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
-                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
                                     }`}
                                 >
                                   <span

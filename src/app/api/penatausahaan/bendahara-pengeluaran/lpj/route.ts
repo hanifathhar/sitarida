@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
         tahunAnggaran,
         opdId,
         kdUnitOrSkpd,
+        jenis_lpj,
       });
       return NextResponse.json({ success: true, ...res });
     }
@@ -194,6 +195,7 @@ export async function DELETE(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const no_lpj = searchParams.get("no_lpj");
+    const jenis_lpj = searchParams.get("jenis_lpj") || undefined;
     const tahunParam = searchParams.get("tahun");
     const tahunAnggaran = tahunParam
       ? parseInt(tahunParam, 10)
@@ -206,7 +208,11 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    await bendaharaPengeluaranService.deleteLpj({ tahunAnggaran, no_lpj });
+    await bendaharaPengeluaranService.deleteLpj({
+      tahunAnggaran,
+      no_lpj,
+      jenis_lpj,
+    });
 
     return NextResponse.json({
       success: true,

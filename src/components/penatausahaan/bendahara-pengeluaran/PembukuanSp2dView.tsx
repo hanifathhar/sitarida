@@ -248,8 +248,6 @@ function PembukuanSp2dContent({
       "TU",
       "TU_NIHIL",
       "TU-NIHIL",
-      "UP_KKPD",
-      "GU_KKPD",
     ].includes((sp2d.jenis_sp2d || "").toUpperCase());
 
     const unitPart = (
@@ -394,8 +392,6 @@ function PembukuanSp2dContent({
           "TU",
           "TU_NIHIL",
           "TU-NIHIL",
-          "UP_KKPD",
-          "GU_KKPD",
         ].includes((selectedSp2d.jenis_sp2d || "").toUpperCase())
       : false;
 
