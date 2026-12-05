@@ -26,6 +26,7 @@ export interface PenerimaanFilter {
   startDate?: string;
   endDate?: string;
   sumber_dana?: string;
+  status_posting?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -87,6 +88,11 @@ export const budService = {
     }
     if (filter.sumber_dana && filter.sumber_dana !== "ALL") {
       where.sumber_dana = filter.sumber_dana;
+    }
+    if (filter.status_posting === "BELUM") {
+      where.posting = 0;
+    } else if (filter.status_posting === "SUDAH") {
+      where.posting = 1;
     }
 
     if (filter.startDate || filter.endDate) {
@@ -305,6 +311,226 @@ export const budService = {
     });
   },
 
+  async postJurnalPenerimaanBud(ids: string[]) {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      throw new Error("Pilih minimal satu data penerimaan untuk diposting.");
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const rows = await tx.trhkasin.findMany({
+        where: { id: { in: cleanIds } },
+        include: { rincianRekening: true },
+        orderBy: [{ tgl_bukti: "asc" }, { no_bukti: "asc" }],
+      });
+
+      if (rows.length === 0) {
+        throw new Error("Data Penerimaan Daerah tidak ditemukan.");
+      }
+
+      const unpostedRows = rows.filter((r) => (Number(r.posting) || 0) !== 1);
+      if (unpostedRows.length === 0) {
+        throw new Error("Semua data penerimaan yang dipilih sudah berstatus Sudah Posting.");
+      }
+
+      let postedCount = 0;
+      const vouchers: string[] = [];
+
+      for (const row of unpostedRows) {
+        const rawNo = (row.no_sts || row.no_bukti || "").trim();
+        const noVoucher = `${rawNo}/15`;
+        const tglVoucher = row.tgl_sts || row.tgl_bukti;
+        const keterangan = row.uraian || row.keterangan || "";
+        const rincianSum = row.rincianRekening.reduce(
+          (sum, d) => sum + (Number(d.nilai) || 0),
+          0
+        );
+        const nilai =
+          row.rincianRekening.length > 0 ? rincianSum : Number(row.nilai) || 0;
+
+        const existingMaping = await tx.trhmaping.findUnique({
+          where: { no_voucher: noVoucher },
+          select: { id: true, tabel: true, jns_transaksi: true },
+        });
+        if (existingMaping) {
+          throw new Error(
+            `No. Voucher ${noVoucher} sudah terdaftar di tabel jurnal (trhmaping).`
+          );
+        }
+
+        await tx.trhmaping.create({
+          data: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tgl_voucher: tglVoucher,
+            kd_skpd: row.kd_skpd,
+            nm_skpd: row.nm_skpd,
+            kd_unit: row.kd_unit || null,
+            nm_unit: row.nm_unit || null,
+            keterangan,
+            total_debet: new Prisma.Decimal(nilai),
+            total_kredit: new Prisma.Decimal(nilai),
+            jns_transaksi: "PPKD",
+            tabel: "15",
+            posting: 1,
+            details: {
+              create: [
+                {
+                  tahunAnggaran: row.tahunAnggaran,
+                  no_voucher: noVoucher,
+                  tgl_voucher: tglVoucher,
+                  kd_skpd: row.kd_skpd,
+                  nm_skpd: row.nm_skpd,
+                  kd_unit: row.kd_unit || null,
+                  nm_unit: row.nm_unit || null,
+                  keterangan,
+                  kdsub_kegiatan: "",
+                  nm_sub_kegiatan: "",
+                  kd_rek6: "1.1.01.01.01.0001",
+                  nm_rek6: "Kas di Kas Daerah",
+                  rk: "D",
+                  debet: new Prisma.Decimal(nilai),
+                  kredit: new Prisma.Decimal(0),
+                  jns_transaksi: "PPKD",
+                  tabel: "15",
+                },
+                {
+                  tahunAnggaran: row.tahunAnggaran,
+                  no_voucher: noVoucher,
+                  tgl_voucher: tglVoucher,
+                  kd_skpd: row.kd_skpd,
+                  nm_skpd: row.nm_skpd,
+                  kd_unit: row.kd_unit || null,
+                  nm_unit: row.nm_unit || null,
+                  keterangan,
+                  kdsub_kegiatan: "",
+                  nm_sub_kegiatan: "",
+                  kd_rek6: "1.1.13.01.01.0001",
+                  nm_rek6: "RK SKPD",
+                  rk: "K",
+                  debet: new Prisma.Decimal(0),
+                  kredit: new Prisma.Decimal(nilai),
+                  jns_transaksi: "PPKD",
+                  tabel: "15",
+                },
+              ],
+            },
+          },
+        });
+
+        await tx.trhkasin.update({
+          where: { id: row.id },
+          data: { posting: 1 },
+        });
+
+        postedCount += 1;
+        vouchers.push(noVoucher);
+      }
+
+      return { postedCount, vouchers };
+    });
+  },
+
+  async unpostJurnalPenerimaanBud(ids: string[]) {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      throw new Error("Pilih minimal satu data penerimaan untuk dibatalkan postingnya.");
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const rows = await tx.trhkasin.findMany({
+        where: { id: { in: cleanIds }, posting: 1 },
+        orderBy: [{ tgl_bukti: "asc" }, { no_bukti: "asc" }],
+      });
+
+      if (rows.length === 0) {
+        throw new Error(
+          "Tidak ada data penerimaan berstatus Sudah Posting pada pilihan tersebut."
+        );
+      }
+
+      let unpostedCount = 0;
+
+      for (const row of rows) {
+        const rawNo = (row.no_sts || row.no_bukti || "").trim();
+        const noVoucher = `${rawNo}/15`;
+
+        // Hapus hanya jurnal yang dihasilkan dari posting ini (tabel='15', jns_transaksi='PPKD')
+        await tx.trdmaping.deleteMany({
+          where: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tabel: "15",
+            jns_transaksi: "PPKD",
+          },
+        });
+        await tx.trhmaping.deleteMany({
+          where: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tabel: "15",
+            jns_transaksi: "PPKD",
+          },
+        });
+
+        await tx.trhkasin.update({
+          where: { id: row.id },
+          data: { posting: 0 },
+        });
+
+        unpostedCount += 1;
+      }
+
+      return { unpostedCount };
+    });
+  },
+
+  async getJurnalDetailPenerimaanBud(id: string) {
+    const kasin = await prisma.trhkasin.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        tahunAnggaran: true,
+        no_bukti: true,
+        tgl_bukti: true,
+        no_sts: true,
+        tgl_sts: true,
+        kd_skpd: true,
+        nm_skpd: true,
+        uraian: true,
+        keterangan: true,
+        nilai: true,
+        posting: true,
+      },
+    });
+    if (!kasin) {
+      throw new Error("Data Penerimaan Daerah tidak ditemukan");
+    }
+
+    const rawNo = (kasin.no_sts || kasin.no_bukti || "").trim();
+    const noVoucher = `${rawNo}/15`;
+
+    const jurnal = await prisma.trhmaping.findFirst({
+      where: {
+        tahunAnggaran: kasin.tahunAnggaran,
+        no_voucher: noVoucher,
+        tabel: "15",
+        jns_transaksi: "PPKD",
+      },
+      include: {
+        details: {
+          orderBy: [{ rk: "asc" }, { kd_rek6: "asc" }],
+        },
+      },
+    });
+
+    return {
+      kasin,
+      noVoucher,
+      jurnal,
+    };
+  },
+
   // ---------------------------------------------------------------------------
   // 2. PENGELUARAN DAERAH (Daftar SP2D yang Cair)
   // ---------------------------------------------------------------------------
@@ -314,6 +540,7 @@ export const budService = {
     startDate?: string;
     endDate?: string;
     jenis_sp2d?: string;
+    status_posting?: string;
     search?: string;
     page?: number;
     limit?: number;
@@ -332,6 +559,11 @@ export const budService = {
     }
     if (filter.jenis_sp2d && filter.jenis_sp2d !== "ALL") {
       where.jenis_sp2d = filter.jenis_sp2d;
+    }
+    if (filter.status_posting === "BELUM") {
+      where.posting = 0;
+    } else if (filter.status_posting === "SUDAH") {
+      where.posting = 1;
     }
 
     if (filter.startDate || filter.endDate) {
@@ -411,6 +643,226 @@ export const budService = {
           : 0,
         totalSp2dCair: stats._count.id || 0,
       },
+    };
+  },
+
+  async postJurnalPengeluaranBud(ids: string[]) {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      throw new Error("Pilih minimal satu SP2D untuk diposting.");
+    }
+
+    const NIHIL_TYPES = ["GU_NIHIL", "GU-NIHIL", "TU_NIHIL", "TU-NIHIL"];
+
+    return await prisma.$transaction(async (tx) => {
+      const rows = await tx.trhsp2d.findMany({
+        where: { id: { in: cleanIds } },
+        orderBy: [{ tgl_sp2d: "asc" }, { no_sp2d: "asc" }],
+      });
+
+      if (rows.length === 0) {
+        throw new Error("Data SP2D tidak ditemukan.");
+      }
+
+      const eligibleRows = rows.filter(
+        (r) => !NIHIL_TYPES.includes((r.jenis_sp2d || "").toUpperCase())
+      );
+      if (eligibleRows.length === 0) {
+        throw new Error(
+          "SP2D jenis GU-NIHIL dan TU-NIHIL dikecualikan dari posting jurnal pengeluaran BUD."
+        );
+      }
+
+      const unpostedRows = eligibleRows.filter((r) => (Number(r.posting) || 0) !== 1);
+      if (unpostedRows.length === 0) {
+        throw new Error("Semua SP2D yang dipilih sudah berstatus Sudah Posting.");
+      }
+
+      let postedCount = 0;
+      const vouchers: string[] = [];
+
+      for (const row of unpostedRows) {
+        const noVoucher = `${row.no_sp2d.trim()}/16`;
+        const tglVoucher = row.tgl_sp2d;
+        const keterangan = row.keperluan || "";
+        const nilai = Number(row.nilai) || 0;
+
+        const existingMaping = await tx.trhmaping.findUnique({
+          where: { no_voucher: noVoucher },
+          select: { id: true },
+        });
+        if (existingMaping) {
+          throw new Error(
+            `No. Voucher ${noVoucher} sudah terdaftar di tabel jurnal (trhmaping).`
+          );
+        }
+
+        await tx.trhmaping.create({
+          data: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tgl_voucher: tglVoucher,
+            kd_skpd: row.kd_skpd,
+            nm_skpd: row.nm_skpd,
+            kd_unit: row.kd_unit || null,
+            nm_unit: row.nm_unit || null,
+            keterangan,
+            total_debet: new Prisma.Decimal(nilai),
+            total_kredit: new Prisma.Decimal(nilai),
+            jns_transaksi: "PPKD",
+            tabel: "16",
+            posting: 1,
+            details: {
+              create: [
+                {
+                  tahunAnggaran: row.tahunAnggaran,
+                  no_voucher: noVoucher,
+                  tgl_voucher: tglVoucher,
+                  kd_skpd: row.kd_skpd,
+                  nm_skpd: row.nm_skpd,
+                  kd_unit: row.kd_unit || null,
+                  nm_unit: row.nm_unit || null,
+                  keterangan,
+                  kdsub_kegiatan: "",
+                  nm_sub_kegiatan: "",
+                  kd_rek6: "1.1.13.01.01.0001",
+                  nm_rek6: "RK SKPD",
+                  rk: "D",
+                  debet: new Prisma.Decimal(nilai),
+                  kredit: new Prisma.Decimal(0),
+                  jns_transaksi: "PPKD",
+                  tabel: "16",
+                },
+                {
+                  tahunAnggaran: row.tahunAnggaran,
+                  no_voucher: noVoucher,
+                  tgl_voucher: tglVoucher,
+                  kd_skpd: row.kd_skpd,
+                  nm_skpd: row.nm_skpd,
+                  kd_unit: row.kd_unit || null,
+                  nm_unit: row.nm_unit || null,
+                  keterangan,
+                  kdsub_kegiatan: "",
+                  nm_sub_kegiatan: "",
+                  kd_rek6: "1.1.01.01.01.0001",
+                  nm_rek6: "Kas di Kas Daerah",
+                  rk: "K",
+                  debet: new Prisma.Decimal(0),
+                  kredit: new Prisma.Decimal(nilai),
+                  jns_transaksi: "PPKD",
+                  tabel: "16",
+                },
+              ],
+            },
+          },
+        });
+
+        await tx.trhsp2d.update({
+          where: { id: row.id },
+          data: { posting: 1 },
+        });
+
+        postedCount += 1;
+        vouchers.push(noVoucher);
+      }
+
+      return { postedCount, vouchers };
+    });
+  },
+
+  async unpostJurnalPengeluaranBud(ids: string[]) {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      throw new Error("Pilih minimal satu SP2D untuk dibatalkan postingnya.");
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const rows = await tx.trhsp2d.findMany({
+        where: { id: { in: cleanIds }, posting: 1 },
+        orderBy: [{ tgl_sp2d: "asc" }, { no_sp2d: "asc" }],
+      });
+
+      if (rows.length === 0) {
+        throw new Error(
+          "Tidak ada SP2D berstatus Sudah Posting pada pilihan tersebut."
+        );
+      }
+
+      let unpostedCount = 0;
+
+      for (const row of rows) {
+        const noVoucher = `${row.no_sp2d.trim()}/16`;
+
+        // Hapus hanya jurnal yang dihasilkan dari posting ini (tabel='16', jns_transaksi='PPKD')
+        await tx.trdmaping.deleteMany({
+          where: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tabel: "16",
+            jns_transaksi: "PPKD",
+          },
+        });
+        await tx.trhmaping.deleteMany({
+          where: {
+            tahunAnggaran: row.tahunAnggaran,
+            no_voucher: noVoucher,
+            tabel: "16",
+            jns_transaksi: "PPKD",
+          },
+        });
+
+        await tx.trhsp2d.update({
+          where: { id: row.id },
+          data: { posting: 0 },
+        });
+
+        unpostedCount += 1;
+      }
+
+      return { unpostedCount };
+    });
+  },
+
+  async getJurnalDetailPengeluaranBud(id: string) {
+    const sp2d = await prisma.trhsp2d.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        tahunAnggaran: true,
+        no_sp2d: true,
+        tgl_sp2d: true,
+        kd_skpd: true,
+        nm_skpd: true,
+        jenis_sp2d: true,
+        keperluan: true,
+        nilai: true,
+        posting: true,
+      },
+    });
+    if (!sp2d) {
+      throw new Error("Data SP2D tidak ditemukan");
+    }
+
+    const noVoucher = `${sp2d.no_sp2d.trim()}/16`;
+
+    const jurnal = await prisma.trhmaping.findFirst({
+      where: {
+        tahunAnggaran: sp2d.tahunAnggaran,
+        no_voucher: noVoucher,
+        tabel: "16",
+        jns_transaksi: "PPKD",
+      },
+      include: {
+        details: {
+          orderBy: [{ rk: "asc" }, { kd_rek6: "asc" }],
+        },
+      },
+    });
+
+    return {
+      sp2d,
+      noVoucher,
+      jurnal,
     };
   },
 

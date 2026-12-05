@@ -20,7 +20,13 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
+    const action = searchParams.get("action");
     const id = searchParams.get("id");
+
+    if (action === "jurnal-detail" && id) {
+      const data = await budService.getJurnalDetailPenerimaanBud(id);
+      return NextResponse.json({ success: true, data });
+    }
 
     if (id) {
       const data = await budService.getPenerimaanDetail(id);
@@ -31,6 +37,7 @@ export async function GET(req: NextRequest) {
     const opdId = searchParams.get("opdId") || undefined;
     const kd_skpd = searchParams.get("kd_skpd") || undefined;
     const sumber_dana = searchParams.get("sumber_dana") || undefined;
+    const status_posting = searchParams.get("status_posting") || undefined;
     const startDate = searchParams.get("startDate") || undefined;
     const endDate = searchParams.get("endDate") || undefined;
     const search = searchParams.get("q") || undefined;
@@ -46,6 +53,7 @@ export async function GET(req: NextRequest) {
       opdId,
       kd_skpd,
       sumber_dana,
+      status_posting,
       startDate,
       endDate,
       search,
@@ -81,6 +89,25 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+
+    if (body.action === "posting") {
+      const result = await budService.postJurnalPenerimaanBud(body.ids || []);
+      return NextResponse.json({
+        success: true,
+        message: `${result.postedCount} dokumen penerimaan daerah berhasil diposting ke jurnal`,
+        data: result,
+      });
+    }
+
+    if (body.action === "unposting") {
+      const result = await budService.unpostJurnalPenerimaanBud(body.ids || []);
+      return NextResponse.json({
+        success: true,
+        message: `${result.unpostedCount} dokumen penerimaan daerah berhasil dibatalkan postingnya`,
+        data: result,
+      });
+    }
+
     const tahunAnggaran = body.tahunAnggaran || session.tahunAnggaran || 2026;
 
     const result = await budService.savePenerimaan({

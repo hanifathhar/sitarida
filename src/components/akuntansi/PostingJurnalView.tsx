@@ -533,7 +533,6 @@ function PostingJurnalContent({
                 <th className="px-3.5 py-3 min-w-[200px]">Rekening / Referensi</th>
                 <th className="px-3.5 py-3 w-36">Jenis / Sumber</th>
                 <th className="px-3.5 py-3 text-right whitespace-nowrap">Nilai (Rp)</th>
-                <th className="px-3.5 py-3 text-center w-32">Status Sumber</th>
                 <th className="px-3.5 py-3 text-center w-36">Status Posting</th>
                 {canPost && <th className="px-3.5 py-3 text-center w-32">Aksi</th>}
               </tr>
@@ -589,11 +588,6 @@ function PostingJurnalContent({
                     </td>
                     <td className="px-3.5 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap tabular-nums">
                       {formatAngka(item.nilai)}
-                    </td>
-                    <td className="px-3.5 py-3 text-center">
-                      <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                        {item.statusSumber}
-                      </span>
                     </td>
                     <td className="px-3.5 py-3 text-center">
                       {item.statusPosting === "SUDAH" ? (
@@ -747,10 +741,15 @@ function PostingJurnalContent({
                       </div>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">OPD / Unit</div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400">OPD</div>
                       <div className="font-semibold text-slate-800 mt-0.5">
                         {detailData.kd_skpd} - {detailData.nm_skpd}
-                        {detailData.nm_unit ? ` (${detailData.nm_unit})` : ""}
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Unit Kerja</div>
+                      <div className="font-semibold text-slate-800 mt-0.5">
+                        {detailData.kd_unit} - {detailData.nm_unit}
                       </div>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">

@@ -988,6 +988,7 @@ model Trhsp2d {
   no_terima           String?   // Nomor bukti penerimaan / nomor BKU pengeluaran
   status_pembukuan    String?   @default("BELUM_DIBUKUKAN") // BELUM_DIBUKUKAN, SUDAH_DIBUKUKAN
   verif               Int       @default(0)
+  posting             Int       @default(0) // 0 = Belum Posting, 1 = Sudah Posting (Jurnal BUD)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -1030,6 +1031,7 @@ model Trhkasin {
   status          String      @default("TERIMA") // DRAFT, TERIMA, SETOR, BATAL
   keterangan      String?     @db.Text
   verif           Int         @default(0)
+  posting         Int         @default(0) // 0 = Belum Posting, 1 = Sudah Posting
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -1705,6 +1707,7 @@ model Trhmaping {
   total_kredit  Decimal  @default(0) @db.Decimal(18, 2)
   jns_transaksi String?
   tabel         String?
+  posting       Int      @default(0) // 0 = Belum Posting, 1 = Sudah Posting
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

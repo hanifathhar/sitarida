@@ -25,6 +25,7 @@ import {
   RotateCcw,
   FileSpreadsheet,
   Landmark,
+  BookOpen,
 } from "lucide-react";
 
 interface OpdItem {
@@ -76,6 +77,7 @@ interface PenerimaanItem {
   rek_bank?: string | null;
   nilai: number;
   status: string;
+  posting?: number;
   keterangan: string | null;
   rincianRekening?: Array<{
     id: string;
@@ -94,7 +96,7 @@ export default function PenerimaanView() {
   // Filter state & Pagination
   const [search, setSearch] = useState("");
   const [filterOpd, setFilterOpd] = useState("ALL");
-  const [filterSumber, setFilterSumber] = useState("ALL");
+  const [filterPosting, setFilterPosting] = useState("ALL");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [tahunAnggaran, setTahunAnggaran] = useState<number>(2026);
@@ -112,6 +114,14 @@ export default function PenerimaanView() {
   const [modalMode, setModalMode] = useState<"CREATE" | "EDIT" | "VIEW">("CREATE");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Posting Jurnal Checklist State
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [postingLoading, setPostingLoading] = useState(false);
+  const [postingNotice, setPostingNotice] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -131,8 +141,40 @@ export default function PenerimaanView() {
     rincian: [] as RincianRekeningInput[],
   });
 
-  // Modal Cetak
-  const [printItem, setPrintItem] = useState<PenerimaanItem | null>(null);
+  // Modal Detail Jurnal
+  const [jurnalModalItem, setJurnalModalItem] = useState<PenerimaanItem | null>(null);
+  const [jurnalLoading, setJurnalLoading] = useState(false);
+  const [jurnalError, setJurnalError] = useState<string | null>(null);
+  const [jurnalData, setJurnalData] = useState<{
+    noVoucher: string;
+    jurnal: any | null;
+  } | null>(null);
+
+  const handleOpenJurnalDetail = async (item: PenerimaanItem) => {
+    setJurnalModalItem(item);
+    setJurnalLoading(true);
+    setJurnalError(null);
+    setJurnalData(null);
+    try {
+      const res = await fetch(
+        `/api/penatausahaan/bud/penerimaan?action=jurnal-detail&id=${encodeURIComponent(
+          item.id
+        )}`
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memuat detail jurnal");
+      }
+      setJurnalData({
+        noVoucher: json.data?.noVoucher || "-",
+        jurnal: json.data?.jurnal || null,
+      });
+    } catch (err: any) {
+      setJurnalError(err.message || "Terjadi kesalahan saat memuat detail jurnal");
+    } finally {
+      setJurnalLoading(false);
+    }
+  };
 
   // Load Referensi
   useEffect(() => {
@@ -166,7 +208,7 @@ export default function PenerimaanView() {
     try {
       const q = new URLSearchParams();
       if (filterOpd !== "ALL") q.set("opdId", filterOpd);
-      if (filterSumber !== "ALL") q.set("sumber_dana", filterSumber);
+      if (filterPosting !== "ALL") q.set("status_posting", filterPosting);
       if (startDate) q.set("startDate", startDate);
       if (endDate) q.set("endDate", endDate);
       if (search) q.set("q", search);
@@ -176,6 +218,7 @@ export default function PenerimaanView() {
       if (json.success) {
         setDataList(json.data || []);
         setSummary(json.summary || { totalNilai: 0, totalTransaksi: 0 });
+        setSelectedIds([]);
       }
     } catch (e) {
       console.error("Gagal memuat data penerimaan:", e);
@@ -187,13 +230,75 @@ export default function PenerimaanView() {
   useEffect(() => {
     setCurrentPage(1);
     fetchData();
-  }, [filterOpd, filterSumber, startDate, endDate]);
+  }, [filterOpd, filterPosting, startDate, endDate]);
 
   const totalPages = Math.ceil(dataList.length / pageSize) || 1;
   const paginatedList = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return dataList.slice(start, start + pageSize);
   }, [dataList, currentPage, pageSize]);
+
+  const selectedUnpostedCount = useMemo(() => {
+    const set = new Set(selectedIds);
+    return dataList.filter((d) => set.has(d.id) && (Number(d.posting) || 0) !== 1).length;
+  }, [dataList, selectedIds]);
+
+  const selectedPostedCount = useMemo(() => {
+    const set = new Set(selectedIds);
+    return dataList.filter((d) => set.has(d.id) && Number(d.posting) === 1).length;
+  }, [dataList, selectedIds]);
+
+  const allPageSelected =
+    paginatedList.length > 0 &&
+    paginatedList.every((item) => selectedIds.includes(item.id));
+
+  const toggleSelectAllPage = (checked: boolean) => {
+    if (checked) {
+      const pageIds = paginatedList.map((item) => item.id);
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    } else {
+      const pageSet = new Set(paginatedList.map((item) => item.id));
+      setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+    }
+  };
+
+  const toggleSelectItem = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handlePostingJurnal = async (action: "posting" | "unposting") => {
+    if (selectedIds.length === 0) return;
+    setPostingLoading(true);
+    setPostingNotice(null);
+    try {
+      const res = await fetch("/api/penatausahaan/bud/penerimaan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          ids: selectedIds,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memproses posting jurnal");
+      }
+      setPostingNotice({
+        type: "success",
+        message: json.message || "Berhasil memproses jurnal penerimaan daerah",
+      });
+      await fetchData();
+    } catch (err: any) {
+      setPostingNotice({
+        type: "error",
+        message: err.message || "Terjadi kesalahan saat memproses jurnal",
+      });
+    } finally {
+      setPostingLoading(false);
+    }
+  };
 
   const handleExportExcel = () => {
     const rowsData: (string | number)[][] = [
@@ -580,19 +685,16 @@ export default function PenerimaanView() {
 
           <div className="md:col-span-2">
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Sumber Dana
+              Status Posting
             </label>
             <select
-              value={filterSumber}
-              onChange={(e) => setFilterSumber(e.target.value)}
+              value={filterPosting}
+              onChange={(e) => setFilterPosting(e.target.value)}
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:border-[#5E0E14]"
             >
-              <option value="ALL">-- Semua Sumber --</option>
-              {sumberDanaList.map((s) => (
-                <option key={s.kode} value={s.kode}>
-                  {s.nama}
-                </option>
-              ))}
+              <option value="ALL">-- Semua Status --</option>
+              <option value="BELUM">Belum Posting</option>
+              <option value="SUDAH">Sudah Posting</option>
             </select>
           </div>
 
@@ -627,7 +729,7 @@ export default function PenerimaanView() {
               onClick={() => {
                 setSearch("");
                 setFilterOpd("ALL");
-                setFilterSumber("ALL");
+                setFilterPosting("ALL");
                 setStartDate("");
                 setEndDate("");
               }}
@@ -642,21 +744,82 @@ export default function PenerimaanView() {
 
       {/* Tabel Data Penerimaan */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/60 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
               Daftar Penerimaan Kas Daerah (Buku Kas Masuk / STS)
             </h3>
             <p className="text-[11px] text-slate-500">
               Menampilkan {dataList.length} dokumen penerimaan kas daerah
+              {selectedIds.length > 0 && ` • ${selectedIds.length} dipilih`}
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handlePostingJurnal("posting")}
+              disabled={postingLoading || selectedUnpostedCount === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white shadow-xs transition cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>
+                Posting Jurnal
+                {selectedUnpostedCount > 0 ? ` (${selectedUnpostedCount})` : ""}
+              </span>
+            </button>
+            {selectedPostedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handlePostingJurnal("unposting")}
+                disabled={postingLoading}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-xs font-semibold text-amber-800 transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Batal Posting ({selectedPostedCount})</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {postingNotice && (
+          <div
+            className={`mx-5 mt-3 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+              postingNotice.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-red-50 border-red-200 text-red-800"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {postingNotice.type === "success" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              )}
+              <span>{postingNotice.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPostingNotice(null)}
+              className="p-0.5 hover:opacity-70 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 border-collapse">
             <thead className="bg-slate-100/90 text-[10px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
               <tr>
+                <th className="px-3 py-3 text-center w-10">
+                  <input
+                    type="checkbox"
+                    checked={allPageSelected}
+                    onChange={(e) => toggleSelectAllPage(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-indigo-700 cursor-pointer"
+                    title="Pilih semua pada halaman ini"
+                  />
+                </th>
                 <th className="px-3.5 py-3 text-center w-12">No</th>
                 <th className="px-3.5 py-3 min-w-[160px]">No. Kas / Tanggal</th>
                 <th className="px-3.5 py-3 min-w-[160px]">No. STS / Bukti</th>
@@ -664,25 +827,42 @@ export default function PenerimaanView() {
                 <th className="px-3.5 py-3 min-w-[220px]">Uraian Penerimaan</th>
                 <th className="px-3.5 py-3 w-28">Rekening</th>
                 <th className="px-3.5 py-3 text-right whitespace-nowrap">Nilai Penerimaan (Rp)</th>
-                <th className="px-3.5 py-3 text-center w-36">Aksi</th>
+                <th className="px-3.5 py-3 text-center w-32">Status Posting</th>
+                <th className="px-3.5 py-3 text-center w-28">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs italic text-slate-400">
+                  <td colSpan={10} className="py-10 text-center text-xs italic text-slate-400">
                     Memuat data penerimaan daerah...
                   </td>
                 </tr>
               ) : paginatedList.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs italic text-slate-400">
+                  <td colSpan={10} className="py-10 text-center text-xs italic text-slate-400">
                     Tidak ada data penerimaan kas daerah yang ditemukan.
                   </td>
                 </tr>
               ) : (
-                paginatedList.map((item, idx) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 even:bg-slate-50/30 transition-colors">
+                paginatedList.map((item, idx) => {
+                  const isChecked = selectedIds.includes(item.id);
+                  const isPosted = Number(item.posting) === 1;
+                  return (
+                  <tr
+                    key={item.id}
+                    className={`hover:bg-slate-50/80 transition-colors ${
+                      isChecked ? "bg-indigo-50/50" : "even:bg-slate-50/30"
+                    }`}
+                  >
+                    <td className="px-3 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectItem(item.id)}
+                        className="w-3.5 h-3.5 accent-indigo-700 cursor-pointer"
+                      />
+                    </td>
                     <td className="px-3.5 py-3 text-center font-medium text-slate-400 tabular-nums">
                       {(currentPage - 1) * pageSize + idx + 1}
                     </td>
@@ -726,6 +906,18 @@ export default function PenerimaanView() {
                       {formatAngka(item.nilai)}
                     </td>
                     <td className="px-3.5 py-3 text-center">
+                      {isPosted ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Sudah Posting
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                          Belum Posting
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-3 text-center">
                       <div className="inline-flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleOpenEdit(item, "VIEW")}
@@ -735,28 +927,29 @@ export default function PenerimaanView() {
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => setPrintItem(item)}
-                          className="p-1.5 rounded-lg border border-rose-200 text-[#88131A] hover:bg-rose-50 cursor-pointer"
-                          title="Cetak Bukti Penerimaan"
+                          onClick={() => handleOpenJurnalDetail(item)}
+                          className="p-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                          title="Lihat Detail Jurnal"
                         >
-                          <Printer className="w-3.5 h-3.5" />
+                          <BookOpen className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
             {dataList.length > 0 && (
               <tfoot className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
                 <tr>
-                  <td colSpan={6} className="px-4 py-3 text-right uppercase text-[11px] tracking-wider">
+                  <td colSpan={7} className="px-4 py-3 text-right uppercase text-[11px] tracking-wider">
                     Total Nilai Penerimaan
                   </td>
                   <td className="px-3.5 py-3 text-right text-emerald-700 font-mono text-sm whitespace-nowrap tabular-nums">
                     {formatAngka(summary.totalNilai)}
                   </td>
-                  <td />
+                  <td colSpan={2} />
                 </tr>
               </tfoot>
             )}
@@ -1126,86 +1319,175 @@ export default function PenerimaanView() {
         </div>
       )}
 
-      {/* Modal Cetak Bukti Penerimaan */}
-      {printItem && (
+      {/* Modal Detail Jurnal Penerimaan */}
+      {jurnalModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
-                Bukti Penerimaan Kas Daerah (Surat Tanda Setoran)
-              </h3>
+          <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 bg-gradient-to-r from-[#5E0E14] to-[#88131A] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <BookOpen className="w-5 h-5" />
+                <div>
+                  <h3 className="text-sm font-bold">
+                    Detail Jurnal Penerimaan Daerah
+                  </h3>
+                  <p className="text-[11px] text-white/80">
+                    {jurnalModalItem.no_sts || jurnalModalItem.no_bukti} •{" "}
+                    {jurnalModalItem.nm_skpd}
+                  </p>
+                </div>
+              </div>
               <button
-                onClick={() => setPrintItem(null)}
-                className="p-1 text-slate-400 hover:bg-slate-100 rounded"
+                type="button"
+                onClick={() => setJurnalModalItem(null)}
+                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Print Preview Content */}
-            <div className="border border-slate-300 p-6 rounded-xl font-serif text-xs space-y-4">
-              <div className="text-center border-b-2 border-slate-900 pb-3">
-                <h4 className="font-bold text-sm uppercase">PEMERINTAH KABUPATEN TAPANULI SELATAN</h4>
-                <h5 className="font-bold text-xs uppercase">BADAN PENGELOLA KEUANGAN DAN ASET DAERAH</h5>
-                <p className="text-[10px] italic">BENDAHARA UMUM DAERAH (BUD) - BUKU KAS PENERIMAAN DAERAH</p>
-              </div>
+            <div className="p-6 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
+              {jurnalLoading ? (
+                <div className="py-10 text-center text-slate-400">
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2" />
+                  Memuat detail jurnal dari trhmaping / trdmaping...
+                </div>
+              ) : jurnalError ? (
+                <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{jurnalError}</span>
+                </div>
+              ) : !jurnalData?.jurnal ? (
+                <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
+                  <span className="inline-flex items-center rounded-full bg-slate-200 px-3 py-1 text-[11px] font-bold text-slate-700">
+                    Belum Posting
+                  </span>
+                  <p className="text-slate-600">
+                    Penerimaan ini belum diposting ke jurnal (
+                    <span className="font-mono font-semibold">
+                      {jurnalData?.noVoucher || "-"}
+                    </span>
+                    ). Silakan checklist data ini lalu klik{" "}
+                    <strong>Posting Jurnal</strong>.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        No. Voucher
+                      </span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {jurnalData.jurnal.no_voucher}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        Tanggal Voucher
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        {jurnalData.jurnal.tgl_voucher
+                          ? new Date(jurnalData.jurnal.tgl_voucher).toLocaleDateString(
+                              "id-ID"
+                            )
+                          : "-"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        Jenis / Tabel
+                      </span>
+                      <span className="font-mono font-semibold text-indigo-700">
+                        {jurnalData.jurnal.jns_transaksi || "-"} / Tabel{" "}
+                        {jurnalData.jurnal.tabel || "-"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        Status Posting
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Sudah Posting ({jurnalData.jurnal.posting ?? 1})
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2 lg:col-span-4 border-t border-slate-200 pt-2">
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        Keterangan / Uraian
+                      </span>
+                      <span className="text-slate-800">
+                        {jurnalData.jurnal.keterangan || "-"}
+                      </span>
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div>
-                  <span className="font-semibold text-slate-600">Nomor Kas:</span>{" "}
-                  <span className="font-mono font-bold text-slate-900">{printItem.no_bukti}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-600">Tanggal:</span>{" "}
-                  <span>{new Date(printItem.tgl_bukti).toLocaleDateString("id-ID")}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-600">No. Bukti / STS:</span>{" "}
-                  <span className="font-mono">{printItem.no_sts || "-"}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-600">SKPD:</span>{" "}
-                  <span>{printItem.nm_skpd}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-600">Penyetor:</span>{" "}
-                  <span>{printItem.nama_penyetor || "-"}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-600">Bank RKUD:</span>{" "}
-                  <span>{printItem.nama_bank} ({printItem.rek_bank})</span>
-                </div>
-              </div>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-100 text-[10px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="px-3.5 py-2.5 w-36">Kode Rekening</th>
+                          <th className="px-3.5 py-2.5">Nama Rekening</th>
+                          <th className="px-3.5 py-2.5 text-center w-14">D/K</th>
+                          <th className="px-3.5 py-2.5 text-right w-36">Debet (Rp)</th>
+                          <th className="px-3.5 py-2.5 text-right w-36">Kredit (Rp)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(jurnalData.jurnal.details || []).map((d: any) => (
+                          <tr key={d.id} className="hover:bg-slate-50">
+                            <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-900">
+                              {d.kd_rek6}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-slate-800">
+                              {d.nm_rek6}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-center">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded font-bold text-[10px] ${
+                                  d.rk === "D"
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "bg-amber-50 text-amber-700"
+                                }`}
+                              >
+                                {d.rk}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                              {formatAngka(Number(d.debet) || 0)}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                              {formatAngka(Number(d.kredit) || 0)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-slate-100 font-bold border-t border-slate-300">
+                        <tr>
+                          <td colSpan={3} className="px-3.5 py-2.5 text-right">
+                            Total
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono text-emerald-700 tabular-nums">
+                            {formatAngka(Number(jurnalData.jurnal.total_debet) || 0)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono text-emerald-700 tabular-nums">
+                            {formatAngka(Number(jurnalData.jurnal.total_kredit) || 0)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </>
+              )}
 
-              <div className="border-t border-slate-200 pt-3">
-                <span className="font-semibold text-slate-600">Uraian:</span>
-                <p className="mt-1 text-slate-800">{printItem.uraian}</p>
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => setJurnalModalItem(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Tutup
+                </button>
               </div>
-
-              <div className="border-t border-slate-200 pt-3">
-                <span className="font-semibold text-slate-600">Total Nilai Disetor:</span>
-                <div className="text-base font-bold text-teal-800 mt-1">
-                  {formatRupiah(printItem.nilai)}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPrintItem(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#5E0E14] to-[#88131A] text-white text-xs font-bold shadow-md cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Cetak Lembar</span>
-              </button>
             </div>
           </div>
         </div>

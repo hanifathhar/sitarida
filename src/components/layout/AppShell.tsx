@@ -610,17 +610,17 @@ export default function AppShell({
       perm: "menu:akuntansi:jurnal-spj",
     },
     {
-      label: "Jurnal Setor Sisa Kas/Pengembalian",
+      label: "Jurnal Sisa Kas/Pengembalian",
       href: "/akuntansi/posting-jurnal/setor-sisa-kas",
       perm: "menu:akuntansi:jurnal-setor-sisa",
     },
     {
-      label: "Jurnal Penerimaan Barang",
+      label: "Jurnal Penerimaan Persediaan",
       href: "/akuntansi/posting-jurnal/penerimaan-barang",
       perm: "menu:akuntansi:jurnal-penerimaan-barang",
     },
     {
-      label: "Jurnal Penerimaan Aset",
+      label: "Jurnal Penerimaan Aset Tetap",
       href: "/akuntansi/posting-jurnal/penerimaan-aset",
       perm: "menu:akuntansi:jurnal-penerimaan-aset",
     },
