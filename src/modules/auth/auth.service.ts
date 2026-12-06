@@ -265,3 +265,62 @@ export async function authenticateUser(
     sessionPayload,
   };
 }
+
+export async function changeOwnPassword(
+  session: SessionPayload,
+  input: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  },
+  meta?: { ipAddress?: string; userAgent?: string }
+) {
+  const currentPassword = input.currentPassword || "";
+  const newPassword = input.newPassword || "";
+  const confirmPassword = input.confirmPassword || "";
+
+  if (!currentPassword) {
+    throw new Error("Password lama wajib diisi.");
+  }
+  if (newPassword.length < 6) {
+    throw new Error("Password baru minimal 6 karakter.");
+  }
+  if (newPassword !== confirmPassword) {
+    throw new Error("Konfirmasi password baru tidak cocok.");
+  }
+  if (newPassword === currentPassword) {
+    throw new Error("Password baru tidak boleh sama dengan password lama.");
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true, username: true, namaLengkap: true, passwordHash: true, isActive: true },
+  });
+  if (!user || !user.isActive) {
+    throw new Error("Akun pengguna tidak ditemukan atau tidak aktif.");
+  }
+
+  const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new Error("Password lama tidak sesuai.");
+  }
+
+  const newHash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: newHash },
+  });
+
+  await recordAuditLog({
+    session,
+    aksi: "UPDATE",
+    modul: "auth",
+    entitas: "User",
+    entitasId: user.id,
+    deskripsi: `Pengguna '${user.namaLengkap}' (${user.username}) memperbarui password secara mandiri.`,
+    ipAddress: meta?.ipAddress,
+    userAgent: meta?.userAgent,
+  });
+
+  return { success: true };
+}

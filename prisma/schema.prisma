@@ -1832,6 +1832,132 @@ model MapLaporanNeraca {
   @@map("map_laporan_neraca")
 }
 
+model MapLaporanLak {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lak")
+}
+
+model MapLaporanLpe {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lpe")
+}
+
+model MapLaporanLpsal {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lpsal")
+}
+
+model MapLaporanLraSkpd {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lra_skpd")
+}
+
+model MapLaporanLoSkpd {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lo_skpd")
+}
+
+model MapLaporanNeracaSkpd {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_neraca_skpd")
+}
+
+model MapLaporanLpeSkpd {
+  id           String   @id @default(uuid())
+  urutan       Int
+  kodeBaris    String
+  uraian       String
+  tipeBaris    String   @default("DETAIL")
+  level        Int      @default(1)
+  kodeRekening String?  @db.Text
+  posisiNormal String   @default("AUTO")
+  formula      String?  @db.Text
+  isBold       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([urutan])
+  @@map("map_laporan_lpe_skpd")
+}
+
 enum JnsBelanjaPemesanan {
   PERSEDIAAN
   MODAL

@@ -24,9 +24,24 @@ export async function GET(req: NextRequest) {
     }
 
     const rawJenis = (searchParams.get("jenis") || "LRA").toUpperCase();
-    if (!["LRA", "LO", "NERACA"].includes(rawJenis)) {
+    const validJenis = [
+      "LRA",
+      "LO",
+      "NERACA",
+      "LAK",
+      "LPE",
+      "LPSAL",
+      "LRA_SKPD",
+      "LO_SKPD",
+      "NERACA_SKPD",
+      "LPE_SKPD",
+    ];
+    if (!validJenis.includes(rawJenis)) {
       return NextResponse.json(
-        { success: false, error: "Jenis laporan tidak valid (LRA, LO, NERACA)." },
+        {
+          success: false,
+          error: "Jenis laporan tidak valid.",
+        },
         { status: 400 }
       );
     }

@@ -22,7 +22,14 @@ export function isLaporanKeuanganAuthorized(session: SessionPayload): boolean {
     perms.includes("akuntansi:post") ||
     perms.includes("menu:akuntansi:laporan-lra") ||
     perms.includes("menu:akuntansi:laporan-lo") ||
-    perms.includes("menu:akuntansi:laporan-neraca")
+    perms.includes("menu:akuntansi:laporan-neraca") ||
+    perms.includes("menu:akuntansi:laporan-lak") ||
+    perms.includes("menu:akuntansi:laporan-lpe") ||
+    perms.includes("menu:akuntansi:laporan-lpsal") ||
+    perms.includes("menu:akuntansi:laporan-lra-skpd") ||
+    perms.includes("menu:akuntansi:laporan-lo-skpd") ||
+    perms.includes("menu:akuntansi:laporan-neraca-skpd") ||
+    perms.includes("menu:akuntansi:laporan-lpe-skpd")
   );
 }
 
@@ -51,7 +58,7 @@ export async function getLaporanKeuanganRefs(session: SessionPayload) {
     opdWhere.id = session.opdId;
   }
 
-  const [opds, units, rek1, rek2, rek3, rek4, rek5, rek6] = await Promise.all([
+  const [opds, units, rek1, rek2, rek3, rek4, rek5, rek6, paKpaAssignments, paKpaPrimaryUsers] = await Promise.all([
     prisma.opd.findMany({
       where: opdWhere,
       select: { id: true, kd_skpd: true, nm_skpd: true },
@@ -95,7 +102,94 @@ export async function getLaporanKeuanganRefs(session: SessionPayload) {
       select: { kd_rek6: true, nm_rek6: true },
       orderBy: { kd_rek6: "asc" },
     }),
+    prisma.userRoleAssignment.findMany({
+      where: {
+        user: { isActive: true },
+        role: {
+          OR: [
+            { kode: "7" },
+            { kode: { equals: "PA", mode: "insensitive" } },
+            { kode: { equals: "KPA", mode: "insensitive" } },
+            { nama: { contains: "PA", mode: "insensitive" } },
+            { nama: { contains: "Pengguna Anggaran", mode: "insensitive" } },
+          ],
+        },
+        ...(!isCrossOpd && session.opdId ? { opdId: session.opdId } : {}),
+      },
+      include: {
+        user: { select: { id: true, namaLengkap: true, nip: true, jabatan: true } },
+        opd: { select: { id: true, kd_skpd: true, nm_skpd: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.user.findMany({
+      where: {
+        isActive: true,
+        opdId: { not: null },
+        role: {
+          OR: [
+            { kode: "7" },
+            { kode: { equals: "PA", mode: "insensitive" } },
+            { kode: { equals: "KPA", mode: "insensitive" } },
+            { nama: { contains: "PA", mode: "insensitive" } },
+            { nama: { contains: "Pengguna Anggaran", mode: "insensitive" } },
+          ],
+        },
+        ...(!isCrossOpd && session.opdId ? { opdId: session.opdId } : {}),
+      },
+      select: {
+        id: true,
+        namaLengkap: true,
+        nip: true,
+        jabatan: true,
+        opd: { select: { id: true, kd_skpd: true, nm_skpd: true } },
+      },
+      orderBy: { namaLengkap: "asc" },
+    }),
   ]);
+
+  const seenPaKpa = new Set<string>();
+  const paKpaUsers: Array<{
+    id: string;
+    nama: string;
+    nip: string | null;
+    jabatan: string | null;
+    opdId: string;
+    kd_skpd: string;
+    nm_skpd: string;
+  }> = [];
+
+  for (const a of paKpaAssignments) {
+    if (!a.opd || !a.user) continue;
+    const key = `${a.opd.id}::${a.user.id}`;
+    if (seenPaKpa.has(key)) continue;
+    seenPaKpa.add(key);
+    paKpaUsers.push({
+      id: a.user.id,
+      nama: a.user.namaLengkap,
+      nip: a.user.nip,
+      jabatan: a.jabatan || a.user.jabatan,
+      opdId: a.opd.id,
+      kd_skpd: a.opd.kd_skpd,
+      nm_skpd: a.opd.nm_skpd,
+    });
+  }
+
+  for (const u of paKpaPrimaryUsers) {
+    if (!u.opd) continue;
+    const key = `${u.opd.id}::${u.id}`;
+    if (seenPaKpa.has(key)) continue;
+    seenPaKpa.add(key);
+    paKpaUsers.push({
+      id: u.id,
+      nama: u.namaLengkap,
+      nip: u.nip,
+      jabatan: u.jabatan,
+      opdId: u.opd.id,
+      kd_skpd: u.opd.kd_skpd,
+      nm_skpd: u.opd.nm_skpd,
+    });
+  }
 
   return {
     isSuperadmin: isSuperadminLaporan(session),
@@ -103,6 +197,7 @@ export async function getLaporanKeuanganRefs(session: SessionPayload) {
     tahunAnggaran: session.tahunAnggaran || 2026,
     opds,
     units,
+    paKpaUsers,
     rekByLevel: {
       "1": rek1.map((r) => ({ kode: r.kd_rek1, nama: r.nm_rek1 })),
       "2": rek2.map((r) => ({ kode: r.kd_rek2, nama: r.nm_rek2 })),
@@ -117,6 +212,13 @@ export async function getLaporanKeuanganRefs(session: SessionPayload) {
 function getMappingTableName(jenis: JenisLaporanKeuangan): string {
   if (jenis === "LRA") return "map_laporan_lra";
   if (jenis === "LO") return "map_laporan_lo";
+  if (jenis === "LAK") return "map_laporan_lak";
+  if (jenis === "LPE") return "map_laporan_lpe";
+  if (jenis === "LPSAL") return "map_laporan_lpsal";
+  if (jenis === "LRA_SKPD") return "map_laporan_lra_skpd";
+  if (jenis === "LO_SKPD") return "map_laporan_lo_skpd";
+  if (jenis === "NERACA_SKPD") return "map_laporan_neraca_skpd";
+  if (jenis === "LPE_SKPD") return "map_laporan_lpe_skpd";
   return "map_laporan_neraca";
 }
 
@@ -359,12 +461,25 @@ export async function getLaporanKeuanganData(
   let scopeSkpd: string | null = null;
   let scopeUnit: string | null = null;
 
-  if (restrictedSkpd) {
+  const isSkpdReport =
+    params.jenis === "LRA_SKPD" ||
+    params.jenis === "LO_SKPD" ||
+    params.jenis === "NERACA_SKPD" ||
+    params.jenis === "LPE_SKPD";
+
+  if (params.jenis === "LAK" || params.jenis === "LPSAL") {
+    scopeSkpd = null;
+    scopeUnit = null;
+  } else if (restrictedSkpd) {
     scopeSkpd = restrictedSkpd;
     if (params.kd_unit?.trim()) scopeUnit = params.kd_unit.trim();
-  } else if (!(params.allKabupaten && isCrossOpd)) {
+  } else if (isSkpdReport || !(params.allKabupaten && isCrossOpd)) {
     if (!params.kd_skpd) {
-      throw new Error("OPD wajib dipilih atau centang Tampilan Seluruh Kabupaten.");
+      throw new Error(
+        isSkpdReport
+          ? "OPD / SKPD wajib dipilih terlebih dahulu."
+          : "OPD wajib dipilih atau centang Tampilan Seluruh Kabupaten."
+      );
     }
     scopeSkpd = params.kd_skpd;
     if (params.kd_unit?.trim()) scopeUnit = params.kd_unit.trim();
@@ -401,7 +516,7 @@ export async function getLaporanKeuanganData(
     return w;
   };
 
-  if (params.jenis === "LRA") {
+  if (params.jenis === "LRA" || params.jenis === "LRA_SKPD") {
     const trdrkaWhere: any = { tahunAnggaran: tahunIni };
     if (scopeSkpd) trdrkaWhere.kd_skpd = scopeSkpd;
     if (scopeUnit) trdrkaWhere.kd_unit = scopeUnit;
@@ -520,7 +635,7 @@ export async function getLaporanKeuanganData(
     return { tahunIni, tahunLalu, rows: computed };
   }
 
-  if (params.jenis === "LO") {
+  if (params.jenis === "LO" || params.jenis === "LO_SKPD") {
     const [realIniRows, realLaluRows] = await Promise.all([
       prisma.trdmaping.groupBy({
         by: ["kd_rek6"],
@@ -600,6 +715,136 @@ export async function getLaporanKeuanganData(
           : row.col3 !== 0
             ? 100
             : 0;
+    }
+
+    return { tahunIni, tahunLalu, rows: computed };
+  }
+
+  if (
+    params.jenis === "LAK" ||
+    params.jenis === "LPE" ||
+    params.jenis === "LPSAL" ||
+    params.jenis === "LPE_SKPD"
+  ) {
+    const buildSaldoWhereSql = (tahun: number) => {
+      const conds: string[] = [`"tahunAnggaran" = $1`];
+      const args: any[] = [tahun];
+      let pIdx = 2;
+      if (scopeSkpd) {
+        conds.push(`kd_skpd = $${pIdx++}`);
+        args.push(scopeSkpd);
+      }
+      if (scopeUnit) {
+        conds.push(`kd_unit = $${pIdx++}`);
+        args.push(scopeUnit);
+      }
+      return { sql: conds.join(" AND "), args };
+    };
+    const saIniQ = buildSaldoWhereSql(tahunIni);
+    const saLaluQ = buildSaldoWhereSql(tahunLalu);
+
+    const [realIniRows, realLaluRows, saIniRows, saLaluRows] = await Promise.all([
+      prisma.trdmaping.groupBy({
+        by: ["kd_rek6"],
+        where: buildMapingWhere(tahunIni, true),
+        _sum: { debet: true, kredit: true },
+      }),
+      prisma.trdmaping.groupBy({
+        by: ["kd_rek6"],
+        where: buildMapingWhere(tahunLalu, false),
+        _sum: { debet: true, kredit: true },
+      }),
+      prisma.$queryRawUnsafe<Array<{ kd_rek6: string; rk: string; total_nilai: unknown }>>(
+        `SELECT kd_rek6, rk::text AS rk, COALESCE(SUM(nilai), 0) AS total_nilai
+         FROM saldo_awal_akun
+         WHERE ${saIniQ.sql}
+         GROUP BY kd_rek6, rk`,
+        ...saIniQ.args
+      ),
+      prisma.$queryRawUnsafe<Array<{ kd_rek6: string; rk: string; total_nilai: unknown }>>(
+        `SELECT kd_rek6, rk::text AS rk, COALESCE(SUM(nilai), 0) AS total_nilai
+         FROM saldo_awal_akun
+         WHERE ${saLaluQ.sql}
+         GROUP BY kd_rek6, rk`,
+        ...saLaluQ.args
+      ),
+    ]);
+
+    const realIniMap = new Map<string, { d: number; k: number }>();
+    for (const r of realIniRows) {
+      realIniMap.set(r.kd_rek6, {
+        d: Number(r._sum.debet || 0),
+        k: Number(r._sum.kredit || 0),
+      });
+    }
+
+    const realLaluMap = new Map<string, { d: number; k: number }>();
+    for (const r of realLaluRows) {
+      realLaluMap.set(r.kd_rek6, {
+        d: Number(r._sum.debet || 0),
+        k: Number(r._sum.kredit || 0),
+      });
+    }
+
+    const buildSaMap = (rows: Array<{ kd_rek6: string; rk: string; total_nilai: unknown }>) => {
+      const m = new Map<string, { d: number; k: number }>();
+      for (const r of rows) {
+        const prev = m.get(r.kd_rek6) || { d: 0, k: 0 };
+        const val = Number(r.total_nilai || 0);
+        if (r.rk === "K") prev.k += val;
+        else prev.d += val;
+        m.set(r.kd_rek6, prev);
+      }
+      return m;
+    };
+    const saIniMap = buildSaMap(saIniRows);
+    const saLaluMap = buildSaMap(saLaluRows);
+
+    const col1ByCode = new Map<string, number>();
+    const col2ByCode = new Map<string, number>();
+    const saldoAwalCode = params.jenis === "LAK" ? "6" : "1";
+
+    const computed: LaporanKeuanganComputedRow[] = mappingRows.map((m) => {
+      let c1 = 0;
+      let c2 = 0;
+      const isSaldoAwal = m.kodeBaris === saldoAwalCode;
+
+      if (m.kodeRekening) {
+        const prefixes = m.kodeRekening.split(",").map((s) => s.trim()).filter(Boolean);
+        const srcIni = isSaldoAwal ? saIniMap : realIniMap;
+        const srcLalu = isSaldoAwal ? saLaluMap : realLaluMap;
+
+        for (const [kd, v] of srcIni.entries()) {
+          if (prefixes.some((p) => matchPrefix(kd, p))) {
+            c1 += applyPosisi(v.d, v.k, m.posisiNormal, kd);
+          }
+        }
+        for (const [kd, v] of srcLalu.entries()) {
+          if (prefixes.some((p) => matchPrefix(kd, p))) {
+            c2 += applyPosisi(v.d, v.k, m.posisiNormal, kd);
+          }
+        }
+      }
+
+      if (m.kodeBaris) {
+        col1ByCode.set(m.kodeBaris, c1);
+        col2ByCode.set(m.kodeBaris, c2);
+      }
+
+      return { ...m, col1: c1, col2: c2, col3: 0, col4: 0 };
+    });
+
+    for (let pass = 0; pass < 4; pass++) {
+      for (const row of computed) {
+        if (row.formula) {
+          row.col1 = evaluateFormula(row.formula, col1ByCode);
+          row.col2 = evaluateFormula(row.formula, col2ByCode);
+          if (row.kodeBaris) {
+            col1ByCode.set(row.kodeBaris, row.col1);
+            col2ByCode.set(row.kodeBaris, row.col2);
+          }
+        }
+      }
     }
 
     return { tahunIni, tahunLalu, rows: computed };

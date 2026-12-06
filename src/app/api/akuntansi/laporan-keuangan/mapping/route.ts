@@ -11,7 +11,20 @@ import type { JenisLaporanKeuangan } from "@/modules/akuntansi/laporan-keuangan.
 
 function parseJenis(raw: string | null): JenisLaporanKeuangan {
   const j = (raw || "LRA").toUpperCase();
-  if (!["LRA", "LO", "NERACA"].includes(j)) {
+  if (
+    ![
+      "LRA",
+      "LO",
+      "NERACA",
+      "LAK",
+      "LPE",
+      "LPSAL",
+      "LRA_SKPD",
+      "LO_SKPD",
+      "NERACA_SKPD",
+      "LPE_SKPD",
+    ].includes(j)
+  ) {
     throw new Error("Jenis laporan tidak valid.");
   }
   return j as JenisLaporanKeuangan;

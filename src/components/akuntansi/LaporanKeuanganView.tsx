@@ -31,6 +31,16 @@ interface UnitOption {
   nm_unit: string;
 }
 
+interface PaKpaUserOption {
+  id: string;
+  nama: string;
+  nip: string | null;
+  jabatan: string | null;
+  opdId: string;
+  kd_skpd: string;
+  nm_skpd: string;
+}
+
 interface LaporanRow {
   id: string;
   urutan: number;
@@ -66,6 +76,34 @@ const REPORT_META: Record<
   NERACA: {
     shortTitle: "Neraca",
     fullTitle: "NERACA",
+  },
+  LAK: {
+    shortTitle: "Laporan Arus Kas (LAK)",
+    fullTitle: "LAPORAN ARUS KAS",
+  },
+  LPE: {
+    shortTitle: "Laporan Perubahan Ekuitas (LPE)",
+    fullTitle: "LAPORAN PERUBAHAN EKUITAS",
+  },
+  LPSAL: {
+    shortTitle: "Laporan Perubahan SAL (LPSAL)",
+    fullTitle: "LAPORAN PERUBAHAN SALDO ANGGARAN LEBIH",
+  },
+  LRA_SKPD: {
+    shortTitle: "LRA SKPD",
+    fullTitle: "LAPORAN REALISASI ANGGARAN PENDAPATAN DAN BELANJA",
+  },
+  LO_SKPD: {
+    shortTitle: "LO SKPD",
+    fullTitle: "LAPORAN OPERASIONAL",
+  },
+  NERACA_SKPD: {
+    shortTitle: "Neraca SKPD",
+    fullTitle: "NERACA",
+  },
+  LPE_SKPD: {
+    shortTitle: "LPE SKPD",
+    fullTitle: "LAPORAN PERUBAHAN EKUITAS",
   },
 };
 
@@ -103,6 +141,8 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
   const [tahunAnggaran, setTahunAnggaran] = useState(2026);
   const [opds, setOpds] = useState<OpdOption[]>([]);
   const [units, setUnits] = useState<UnitOption[]>([]);
+  const [paKpaUsers, setPaKpaUsers] = useState<PaKpaUserOption[]>([]);
+  const [selectedSignerId, setSelectedSignerId] = useState("");
   const [loadingRefs, setLoadingRefs] = useState(true);
 
   const [allKabupaten, setAllKabupaten] = useState(false);
@@ -139,6 +179,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
           const listOpd: OpdOption[] = json.data.opds || [];
           setOpds(listOpd);
           setUnits(json.data.units || []);
+          setPaKpaUsers(json.data.paKpaUsers || []);
           if (listOpd.length > 0) {
             setSelectedSkpd(listOpd[0].kd_skpd);
           }
@@ -173,15 +214,54 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
       }));
   }, [allKabupaten, selectedSkpd, opds, units]);
 
+  const isPemdaOnly = jenis === "LAK" || jenis === "LPSAL";
+  const isSkpdReport =
+    jenis === "LRA_SKPD" ||
+    jenis === "LO_SKPD" ||
+    jenis === "NERACA_SKPD" ||
+    jenis === "LPE_SKPD";
+  const baseJenis =
+    jenis === "LRA_SKPD"
+      ? "LRA"
+      : jenis === "LO_SKPD"
+        ? "LO"
+        : jenis === "LPE_SKPD"
+          ? "LPE"
+          : jenis === "NERACA_SKPD"
+            ? "NERACA"
+            : jenis;
+
+  const paKpaOptionsForSkpd = useMemo(() => {
+    if (!selectedSkpd) return [];
+    return paKpaUsers.filter((u) => u.kd_skpd === selectedSkpd);
+  }, [paKpaUsers, selectedSkpd]);
+
+  useEffect(() => {
+    if (paKpaOptionsForSkpd.length > 0) {
+      if (!paKpaOptionsForSkpd.some((u) => u.id === selectedSignerId)) {
+        setSelectedSignerId(paKpaOptionsForSkpd[0].id);
+      }
+    } else {
+      setSelectedSignerId("");
+    }
+  }, [paKpaOptionsForSkpd, selectedSignerId]);
+
+  const activeSigner = useMemo(
+    () => paKpaOptionsForSkpd.find((u) => u.id === selectedSignerId) || null,
+    [paKpaOptionsForSkpd, selectedSignerId]
+  );
+
   async function requestReportData() {
     const params = new URLSearchParams();
     params.set("jenis", jenis);
     params.set("tahun", String(tahunAnggaran));
-    if (allKabupaten && isCrossOpd) {
-      params.set("allKabupaten", "1");
-    } else if (selectedSkpd) {
-      params.set("kd_skpd", selectedSkpd);
-      if (selectedUnit) params.set("kd_unit", selectedUnit);
+    if (!isPemdaOnly) {
+      if (!isSkpdReport && allKabupaten && isCrossOpd) {
+        params.set("allKabupaten", "1");
+      } else if (selectedSkpd) {
+        params.set("kd_skpd", selectedSkpd);
+        if (selectedUnit) params.set("kd_unit", selectedUnit);
+      }
     }
     if (startDate) params.set("startDate", startDate);
     if (endDate) params.set("endDate", endDate);
@@ -215,16 +295,17 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
   }
 
   const selectedSkpdLabel = useMemo(() => {
+    if (isPemdaOnly) return "PEMERINTAH KABUPATEN TAPANULI SELATAN";
     if (allKabupaten && isCrossOpd) return "PEMERINTAH KABUPATEN TAPANULI SELATAN";
     const o = opds.find((x) => x.kd_skpd === selectedSkpd);
     return o ? `${o.kd_skpd} - ${o.nm_skpd}` : selectedSkpd || "-";
-  }, [allKabupaten, isCrossOpd, opds, selectedSkpd]);
+  }, [isPemdaOnly, allKabupaten, isCrossOpd, opds, selectedSkpd]);
 
   const selectedUnitOnlyLabel = useMemo(() => {
-    if (allKabupaten || !selectedUnit) return "";
+    if (isPemdaOnly || allKabupaten || !selectedUnit) return "";
     const u = units.find((x) => x.kd_unit === selectedUnit);
     return u ? `${u.kd_unit} - ${u.nm_unit}` : selectedUnit;
-  }, [allKabupaten, units, selectedUnit]);
+  }, [isPemdaOnly, allKabupaten, units, selectedUnit]);
 
   const periodeLabel = useMemo(() => {
     const fmt = (d: string) => {
@@ -262,7 +343,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
       let headers: string[] = [];
       let body: (string | number)[][] = [];
 
-      if (jenis === "LRA") {
+      if (baseJenis === "LRA") {
         headers = [
           "NO URUT",
           "URAIAN",
@@ -279,7 +360,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
           Number(r.col3.toFixed(2)),
           r.col4,
         ]);
-      } else if (jenis === "LO") {
+      } else if (baseJenis === "LO") {
         headers = [
           "NO URUT",
           "URAIAN",
@@ -296,6 +377,14 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
           r.col3,
           Number(r.col4.toFixed(2)),
         ]);
+      } else if (baseJenis === "LPE") {
+        headers = [
+          "NO URUT",
+          "URAIAN",
+          `TAHUN ${data.tahunIni}`,
+          `TAHUN ${data.tahunLalu}`,
+        ];
+        body = data.rows.map((r) => [r.kodeBaris || "", r.uraian, r.col1, r.col2]);
       } else {
         headers = ["URAIAN", `TAHUN ${data.tahunIni}`, `TAHUN ${data.tahunLalu}`];
         body = data.rows.map((r) => [r.uraian, r.col1, r.col2]);
@@ -328,7 +417,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
     let theadHtml = "";
     let tbodyHtml = "";
 
-    if (jenis === "LRA") {
+    if (baseJenis === "LRA") {
       theadHtml = `
         <tr>
           <th style="width:72px;">NO<br/>URUT</th>
@@ -356,7 +445,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
             </tr>`;
         })
         .join("");
-    } else if (jenis === "LO") {
+    } else if (baseJenis === "LO") {
       theadHtml = `
         <tr>
           <th style="width:72px;">NO<br/>URUT</th>
@@ -384,17 +473,49 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
             </tr>`;
         })
         .join("");
+    } else if (baseJenis === "LPE") {
+      theadHtml = `
+        <tr>
+          <th style="width:72px;">NO<br/>URUT</th>
+          <th>URAIAN</th>
+          <th style="width:165px;">TAHUN<br/>${data.tahunIni}</th>
+          <th style="width:165px;">TAHUN<br/>${data.tahunLalu}</th>
+        </tr>
+        <tr class="colnum">
+          <th>1</th><th>2</th><th>3</th><th>4</th>
+        </tr>`;
+      tbodyHtml = data.rows
+        .map((r) => {
+          const isHeaderOrTotal = r.isBold || r.tipeBaris !== "DETAIL";
+          const hideZeroHeader = r.tipeBaris === "HEADER";
+          const indent = r.level >= 3 ? "padding-left:18px;" : "";
+          return `
+            <tr class="${isHeaderOrTotal ? "bold" : ""}">
+              <td class="mono">${esc(r.kodeBaris)}</td>
+              <td style="${indent}">${esc(r.uraian)}</td>
+              <td class="r mono">${hideZeroHeader ? "" : formatAngkaAkuntansi(r.col1)}</td>
+              <td class="r mono">${hideZeroHeader ? "" : formatAngkaAkuntansi(r.col2)}</td>
+            </tr>`;
+        })
+        .join("");
     } else {
       theadHtml = `
         <tr>
           <th>URAIAN</th>
           <th style="width:165px;">TAHUN<br/>${data.tahunIni}</th>
           <th style="width:165px;">TAHUN<br/>${data.tahunLalu}</th>
-        </tr>`;
+        </tr>${
+          jenis === "LAK" || jenis === "LPSAL" || jenis === "NERACA_SKPD"
+            ? `<tr class="colnum"><th>1</th><th>2</th><th>3</th></tr>`
+            : ""
+        }`;
       tbodyHtml = data.rows
         .map((r) => {
           const isHeaderOrTotal = r.isBold || r.tipeBaris !== "DETAIL";
-          const hideZeroHeader = r.tipeBaris === "HEADER" && !r.formula;
+          const hideZeroHeader =
+            jenis === "LAK" || jenis === "LPSAL"
+              ? r.tipeBaris === "HEADER"
+              : r.tipeBaris === "HEADER" && !r.formula;
           const indent = r.level >= 3 ? "padding-left:18px;" : "";
           return `
             <tr class="${isHeaderOrTotal ? "bold" : ""}">
@@ -405,6 +526,38 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
         })
         .join("");
     }
+
+    const selectedOpdObj = opds.find((x) => x.kd_skpd === selectedSkpd);
+    const tglCetakText = (endDate
+      ? new Date(`${endDate}T00:00:00`)
+      : new Date()
+    ).toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+    const signerBlockHtml = isSkpdReport
+      ? `
+  <div style="margin-top:24px; display:flex; justify-content:flex-end; page-break-inside:avoid;">
+    <div style="width:280px; text-align:center; font-size:9pt;">
+      <div>Sipirok, ${esc(tglCetakText)}</div>
+      <div>Mengetahui,</div>
+      <div style="font-weight:700; text-transform:uppercase;">${esc(
+        activeSigner?.jabatan ||
+          `KEPALA ${selectedOpdObj?.nm_skpd || "SKPD"}`
+      )}</div>
+      <div style="height:56px;"></div>
+      <div style="font-weight:700; text-decoration:underline;">${esc(
+        activeSigner?.nama || "(........................................)"
+      )}</div>
+      <div>${
+        activeSigner?.nip
+          ? `NIP. ${esc(activeSigner.nip)}`
+          : "NIP. ........................................"
+      }</div>
+    </div>
+  </div>`
+      : "";
 
     const html = `<!DOCTYPE html>
 <html lang="id">
@@ -445,6 +598,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
     <thead>${theadHtml}</thead>
     <tbody>${tbodyHtml}</tbody>
   </table>
+  ${signerBlockHtml}
   <script>window.onload = function(){ window.print(); };</script>
 </body>
 </html>`;
@@ -544,7 +698,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
             Parameter Filter {jenis}
           </span>
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            {isCrossOpd && (
+            {!isPemdaOnly && !isSkpdReport && isCrossOpd && (
               <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                 <input
                   type="checkbox"
@@ -568,32 +722,61 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end text-xs">
-          <div className="md:col-span-6">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">SKPD</label>
-            <SearchableSelect
-              options={skpdOptions}
-              value={selectedSkpd}
-              onChange={(val) => {
-                setSelectedSkpd(val);
-                setSelectedUnit("");
-              }}
-              placeholder={loadingRefs ? "Memuat SKPD..." : "-- Pilih SKPD --"}
-              disabled={allKabupaten || !isCrossOpd}
-              allowClear={false}
-            />
-          </div>
+          {!isPemdaOnly && (
+            <>
+              <div className="md:col-span-6">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  SKPD {isSkpdReport && <span className="text-red-500">*</span>}
+                </label>
+                <SearchableSelect
+                  options={skpdOptions}
+                  value={selectedSkpd}
+                  onChange={(val) => {
+                    setSelectedSkpd(val);
+                    setSelectedUnit("");
+                  }}
+                  placeholder={loadingRefs ? "Memuat SKPD..." : "-- Pilih SKPD --"}
+                  disabled={(!isSkpdReport && allKabupaten) || !isCrossOpd}
+                  allowClear={false}
+                />
+              </div>
 
-          <div className="md:col-span-6">
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit Kerja</label>
-            <SearchableSelect
-              options={unitOptions}
-              value={selectedUnit}
-              onChange={(val) => setSelectedUnit(val)}
-              placeholder={allKabupaten ? "Nonaktif (Seluruh Kabupaten)" : "Semua Unit Kerja"}
-              clearLabel="Semua Unit Kerja"
-              disabled={allKabupaten || !selectedSkpd}
-            />
-          </div>
+              <div className="md:col-span-6">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit Kerja</label>
+                <SearchableSelect
+                  options={unitOptions}
+                  value={selectedUnit}
+                  onChange={(val) => setSelectedUnit(val)}
+                  placeholder={!isSkpdReport && allKabupaten ? "Nonaktif (Seluruh Kabupaten)" : "Semua Unit Kerja"}
+                  clearLabel="Semua Unit Kerja"
+                  disabled={(!isSkpdReport && allKabupaten) || !selectedSkpd}
+                />
+              </div>
+
+              {isSkpdReport && (
+                <div className="md:col-span-6">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Penandatangan (PA/KPA OPD)
+                  </label>
+                  <select
+                    value={selectedSignerId}
+                    onChange={(e) => setSelectedSignerId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-[#5E0E14]"
+                  >
+                    {paKpaOptionsForSkpd.length === 0 ? (
+                      <option value="">-- Belum ada user role PA/KPA pada OPD ini --</option>
+                    ) : (
+                      paKpaOptionsForSkpd.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.nama} {u.nip ? `(NIP. ${u.nip})` : ""}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
+            </>
+          )}
 
           <div className="md:col-span-3">
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -676,7 +859,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
           ) : (
             <table className="w-full text-xs border-collapse">
               <thead>
-                {jenis === "LRA" && (
+                {baseJenis === "LRA" && (
                   <>
                     <tr className="bg-slate-100 text-slate-800 font-bold text-center">
                       <th className="border border-slate-300 px-2.5 py-2 w-24">NO URUT</th>
@@ -703,7 +886,7 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
                   </>
                 )}
 
-                {jenis === "LO" && (
+                {baseJenis === "LO" && (
                   <>
                     <tr className="bg-slate-100 text-slate-800 font-bold text-center">
                       <th className="border border-slate-300 px-2.5 py-2 w-24">NO URUT</th>
@@ -726,19 +909,48 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
                   </>
                 )}
 
-                {jenis === "NERACA" && (
-                  <tr className="bg-slate-100 text-slate-800 font-bold text-center">
-                    <th className="border border-slate-300 px-3 py-2">URAIAN</th>
-                    <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunIni}</th>
-                    <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunLalu}</th>
-                  </tr>
+                {(baseJenis === "NERACA" || baseJenis === "LAK" || baseJenis === "LPSAL") && (
+                  <>
+                    <tr className="bg-slate-100 text-slate-800 font-bold text-center">
+                      <th className="border border-slate-300 px-3 py-2">URAIAN</th>
+                      <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunIni}</th>
+                      <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunLalu}</th>
+                    </tr>
+                    {(baseJenis === "LAK" || baseJenis === "LPSAL" || jenis === "NERACA_SKPD") && (
+                      <tr className="bg-slate-50 text-slate-600 font-bold text-center text-[11px]">
+                        <th className="border border-slate-300 py-1">1</th>
+                        <th className="border border-slate-300 py-1">2</th>
+                        <th className="border border-slate-300 py-1">3</th>
+                      </tr>
+                    )}
+                  </>
+                )}
+
+                {baseJenis === "LPE" && (
+                  <>
+                    <tr className="bg-slate-100 text-slate-800 font-bold text-center">
+                      <th className="border border-slate-300 px-2.5 py-2 w-24">NO URUT</th>
+                      <th className="border border-slate-300 px-3 py-2">URAIAN</th>
+                      <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunIni}</th>
+                      <th className="border border-slate-300 px-3 py-2 w-48">TAHUN {tahunLalu}</th>
+                    </tr>
+                    <tr className="bg-slate-50 text-slate-600 font-bold text-center text-[11px]">
+                      <th className="border border-slate-300 py-1">1</th>
+                      <th className="border border-slate-300 py-1">2</th>
+                      <th className="border border-slate-300 py-1">3</th>
+                      <th className="border border-slate-300 py-1">4</th>
+                    </tr>
+                  </>
                 )}
               </thead>
 
               <tbody>
                 {rows.map((r) => {
                   const isHighlight = r.isBold || r.tipeBaris !== "DETAIL";
-                  const hideHeaderNumbers = r.tipeBaris === "HEADER" && !r.formula;
+                  const hideHeaderNumbers =
+                    baseJenis === "LAK" || baseJenis === "LPE" || baseJenis === "LPSAL"
+                      ? r.tipeBaris === "HEADER"
+                      : r.tipeBaris === "HEADER" && !r.formula;
                   const rowBg =
                     r.tipeBaris === "TOTAL"
                       ? "bg-amber-50/70 font-bold"
@@ -748,9 +960,32 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
                           ? "bg-slate-50/60 font-bold"
                           : "hover:bg-slate-50";
 
-                  if (jenis === "NERACA") {
+                  if (baseJenis === "NERACA" || baseJenis === "LAK" || baseJenis === "LPSAL") {
                     return (
                       <tr key={r.id} className={rowBg}>
+                        <td
+                          className={`border border-slate-300 px-3 py-1.5 ${
+                            r.level >= 3 ? "pl-7" : ""
+                          }`}
+                        >
+                          {r.uraian}
+                        </td>
+                        <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
+                          {hideHeaderNumbers ? "" : formatAngkaAkuntansi(r.col1)}
+                        </td>
+                        <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
+                          {hideHeaderNumbers ? "" : formatAngkaAkuntansi(r.col2)}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  if (baseJenis === "LPE") {
+                    return (
+                      <tr key={r.id} className={rowBg}>
+                        <td className="border border-slate-300 px-2.5 py-1.5 font-mono text-center">
+                          {r.kodeBaris}
+                        </td>
                         <td
                           className={`border border-slate-300 px-3 py-1.5 ${
                             r.level >= 3 ? "pl-7" : ""
@@ -783,14 +1018,14 @@ export default function LaporanKeuanganView({ jenis }: { jenis: JenisLaporanKeua
                       <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
                         {hideHeaderNumbers
                           ? ""
-                          : jenis === "LRA"
+                          : baseJenis === "LRA"
                             ? formatPersen(r.col3)
                             : formatAngkaAkuntansi(r.col3)}
                       </td>
                       <td className="border border-slate-300 px-3 py-1.5 text-right font-mono">
                         {hideHeaderNumbers
                           ? ""
-                          : jenis === "LRA"
+                          : baseJenis === "LRA"
                             ? formatAngkaAkuntansi(r.col4)
                             : formatPersen(r.col4)}
                       </td>

@@ -38,6 +38,12 @@ import {
   Landmark,
   Receipt,
   Database,
+  KeyRound,
+  Eye,
+  EyeOff,
+  X,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { SessionPayload } from "@/lib/session";
 
@@ -215,7 +221,10 @@ export default function AppShell({
     pathname.startsWith("/akuntansi/posting-jurnal")
   );
   const [laporanKeuanganDropdownOpen, setLaporanKeuanganDropdownOpen] = useState(() =>
-    pathname.startsWith("/akuntansi/laporan-keuangan")
+    pathname.startsWith("/akuntansi/laporan-keuangan/")
+  );
+  const [laporanKeuanganSkpdDropdownOpen, setLaporanKeuanganSkpdDropdownOpen] = useState(() =>
+    pathname.startsWith("/akuntansi/laporan-keuangan-skpd")
   );
 
   useEffect(() => {
@@ -248,8 +257,11 @@ export default function AppShell({
     if (pathname.startsWith("/akuntansi/posting-jurnal")) {
       setPostingJurnalDropdownOpen(true);
     }
-    if (pathname.startsWith("/akuntansi/laporan-keuangan")) {
+    if (pathname.startsWith("/akuntansi/laporan-keuangan/")) {
       setLaporanKeuanganDropdownOpen(true);
+    }
+    if (pathname.startsWith("/akuntansi/laporan-keuangan-skpd")) {
+      setLaporanKeuanganSkpdDropdownOpen(true);
     }
   }, [pathname]);
 
@@ -645,6 +657,47 @@ export default function AppShell({
       href: "/akuntansi/laporan-keuangan/neraca",
       perm: "menu:akuntansi:laporan-neraca",
     },
+    {
+      label: "LAK",
+      href: "/akuntansi/laporan-keuangan/lak",
+      perm: "menu:akuntansi:laporan-lak",
+    },
+    {
+      label: "LPE",
+      href: "/akuntansi/laporan-keuangan/lpe",
+      perm: "menu:akuntansi:laporan-lpe",
+    },
+    {
+      label: "LPSAL",
+      href: "/akuntansi/laporan-keuangan/lpsal",
+      perm: "menu:akuntansi:laporan-lpsal",
+    },
+  ].filter(
+    (m) =>
+      can(m.perm) || can("akuntansi:read") || can("akuntansi:post")
+  );
+
+  const laporanKeuanganSkpdSubMenus = [
+    {
+      label: "LRA",
+      href: "/akuntansi/laporan-keuangan-skpd/lra",
+      perm: "menu:akuntansi:laporan-lra-skpd",
+    },
+    {
+      label: "LO",
+      href: "/akuntansi/laporan-keuangan-skpd/lo",
+      perm: "menu:akuntansi:laporan-lo-skpd",
+    },
+    {
+      label: "Neraca",
+      href: "/akuntansi/laporan-keuangan-skpd/neraca",
+      perm: "menu:akuntansi:laporan-neraca-skpd",
+    },
+    {
+      label: "LPE",
+      href: "/akuntansi/laporan-keuangan-skpd/lpe",
+      perm: "menu:akuntansi:laporan-lpe-skpd",
+    },
   ].filter(
     (m) =>
       can(m.perm) || can("akuntansi:read") || can("akuntansi:post")
@@ -858,6 +911,70 @@ export default function AppShell({
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
+  }
+
+  // Modal Ganti Password Mandiri
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [showConfirmPwd, setShowConfirmPwd] = useState(false);
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
+
+  function openChangePasswordModal() {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowCurrentPwd(false);
+    setShowNewPwd(false);
+    setShowConfirmPwd(false);
+    setPwdError(null);
+    setPwdSuccess(null);
+    setPwdModalOpen(true);
+  }
+
+  async function handleSubmitChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwdError(null);
+    setPwdSuccess(null);
+
+    if (newPassword.length < 6) {
+      setPwdError("Password baru minimal 6 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError("Konfirmasi password baru tidak cocok.");
+      return;
+    }
+
+    setPwdLoading(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memperbarui password.");
+      }
+      setPwdSuccess(json.message || "Password berhasil diperbarui.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err: any) {
+      setPwdError(err?.message || "Gagal memperbarui password.");
+    } finally {
+      setPwdLoading(false);
+    }
   }
 
   const currentPageTitle =
@@ -1348,6 +1465,7 @@ export default function AppShell({
           {/* GRUP MENU AKUNTANSI / PELAPORAN */}
           {(postingJurnalSubMenus.length > 0 ||
             laporanKeuanganSubMenus.length > 0 ||
+            laporanKeuanganSkpdSubMenus.length > 0 ||
             can("menu:akuntansi:jurnal-penyesuaian") ||
             can("akuntansi:read") ||
             can("akuntansi:post")) && (
@@ -1506,7 +1624,7 @@ export default function AppShell({
                         <button
                           type="button"
                           onClick={() => setLaporanKeuanganDropdownOpen((prev) => !prev)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan")
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan/")
                             ? "bg-[#7A121A] text-white font-bold"
                             : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
                             }`}
@@ -1524,6 +1642,53 @@ export default function AppShell({
                         {laporanKeuanganDropdownOpen && (
                           <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
                             {laporanKeuanganSubMenus.map((sub) => {
+                              const active = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
+                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
+                                      }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {laporanKeuanganSkpdSubMenus.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setLaporanKeuanganSkpdDropdownOpen((prev) => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan-skpd")
+                            ? "bg-[#7A121A] text-white font-bold"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                            <span>Laporan Keuangan SKPD</span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${laporanKeuanganSkpdDropdownOpen ? "rotate-180" : ""
+                              }`}
+                          />
+                        </button>
+
+                        {laporanKeuanganSkpdDropdownOpen && (
+                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
+                            {laporanKeuanganSkpdSubMenus.map((sub) => {
                               const active = pathname === sub.href;
                               return (
                                 <Link
@@ -1747,8 +1912,17 @@ export default function AppShell({
 
 
 
-        {/* Tombol Keluar */}
-        <div className="p-3 border-t border-red-900/50">
+        {/* Tombol Ganti Password & Keluar */}
+        <div className="p-3 border-t border-red-900/50 space-y-2">
+          <button
+            type="button"
+            suppressHydrationWarning
+            onClick={openChangePasswordModal}
+            className="w-full flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#6B1016] hover:bg-[#5E0E14] border border-red-300/20 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4 text-amber-300" />
+            <span>Ganti Password</span>
+          </button>
           <button
             type="button"
             suppressHydrationWarning
@@ -1828,9 +2002,25 @@ export default function AppShell({
               </div>
             </div>
 
-            <div className="w-9 h-9 rounded-full bg-white text-[#88131A] flex items-center justify-center shadow-sm shrink-0">
+            <button
+              type="button"
+              suppressHydrationWarning
+              onClick={openChangePasswordModal}
+              title="Ganti Password"
+              className="w-9 h-9 rounded-full bg-white text-[#88131A] hover:bg-amber-50 flex items-center justify-center shadow-sm shrink-0 cursor-pointer transition"
+            >
               <UserCircle2 className="w-7 h-7" />
-            </div>
+            </button>
+            <button
+              type="button"
+              suppressHydrationWarning
+              onClick={openChangePasswordModal}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#6B1016] hover:bg-[#5E0E14] border border-red-300/30 text-[11px] font-bold text-white transition cursor-pointer"
+              title="Ganti Password Akun"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-300" />
+              <span>Ganti Password</span>
+            </button>
           </div>
         </header>
 
@@ -1859,6 +2049,136 @@ export default function AppShell({
           <div className="font-bold text-gray-800">Version 1.03</div>
         </footer>
       </div>
+
+      {/* MODAL GANTI PASSWORD MANDIRI */}
+      {pwdModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 bg-gradient-to-r from-[#5E0E14] to-[#88131A] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="w-5 h-5 text-amber-300" />
+                <div>
+                  <h3 className="text-sm font-bold">Ganti Password</h3>
+                  <p className="text-[11px] text-white/80">
+                    {session.namaLengkap} ({session.username})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitChangePassword} className="p-5 space-y-4 text-xs">
+              {pwdError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{pwdError}</span>
+                </div>
+              )}
+
+              {pwdSuccess && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{pwdSuccess}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Password Lama <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPwd ? "text" : "password"}
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Masukkan password saat ini"
+                    className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-xl focus:outline-none focus:border-[#5E0E14]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPwd((p) => !p)}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showCurrentPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Password Baru <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPwd ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-xl focus:outline-none focus:border-[#5E0E14]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPwd((p) => !p)}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Konfirmasi Password Baru <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPwd ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Ulangi password baru"
+                    className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-xl focus:outline-none focus:border-[#5E0E14]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPwd((p) => !p)}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPwdModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdLoading}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#5E0E14] to-[#88131A] text-white font-bold shadow-xs hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                >
+                  {pwdLoading ? "Menyimpan..." : "Simpan Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
