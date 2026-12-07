@@ -459,26 +459,7 @@ export default function RkaDpaSkpdView({ mode }: RkaDpaSkpdViewProps) {
       }
     });
 
-    const hasDbExpenses = Object.keys(mapJenis).some((k) => k.startsWith("5."));
-
-    // Fallback baseline dokumen resmi jika BPKPAD dan belum ada entri di DB
-    if (isBpkpad && (!hasDbExpenses || tahunLogin === 2025)) {
-      const p = BPKPAD_OFFICIAL_BASELINE.pendapatan;
-      const b = BPKPAD_OFFICIAL_BASELINE.belanja;
-      const pem = BPKPAD_OFFICIAL_BASELINE.pembiayaan;
-      const surplusMurni = p.murni - b.murni;
-      const surplusUbah = p.ubah - b.ubah;
-      return {
-        isBaseline: true,
-        pendapatan: p,
-        belanja: b,
-        pembiayaan: pem,
-        surplusDefisitMurni: surplusMurni,
-        surplusDefisitUbah: surplusUbah,
-        surplusDefisitSelisih: surplusUbah - surplusMurni,
-        surplusDefisitPersen: surplusMurni !== 0 ? ((surplusUbah - surplusMurni) / Math.abs(surplusMurni)) * 100 : 0,
-      };
-    }
+    // Selalu tampilkan data RKA aktual dari database sesuai Tahun Anggaran Login
 
     const standardRekNames: Record<string, string> = {
       "4.1.01": "Pajak Daerah",

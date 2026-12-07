@@ -256,7 +256,7 @@ function formatAngkaTitik(val: number) {
 }
 
 export default function CetakDokumenAnggaranPage() {
-  const [tahun, setTahun] = useState<number>(2025);
+  const [tahun, setTahun] = useState<number>(() => new Date().getFullYear());
   const [selectedOpdId, setSelectedOpdId] = useState<string>("ALL");
   const [activeDocId, setActiveDocId] =
     useState<DokumenType>("1_RINGKASAN_APBD");
