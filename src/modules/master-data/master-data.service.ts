@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { SessionPayload } from "@/lib/session";
 import { getOpdFilter, getUnitFilter } from "@/lib/rbac";
 import { recordAuditLog } from "@/modules/audit/audit.service";
@@ -564,23 +565,54 @@ export async function deleteMsRek(
 
 export async function listOpdPaginated(
   session: SessionPayload,
-  params?: { search?: string; kd_urusan?: string; urusanKode?: string; page?: number; limit?: number }
+  params?: {
+    search?: string;
+    kd_urusan?: string;
+    urusanKode?: string;
+    statusAktif?: string;
+    tahun?: number;
+    onlyActiveForSessionYear?: boolean;
+    page?: number;
+    limit?: number;
+  }
 ) {
   const { page, limit, skip } = getPagination(params?.page, params?.limit);
   const opdFilter = getOpdFilter(session);
-  const where: Prisma.OpdWhereInput = {};
+  const conditions: Prisma.OpdWhereInput[] = [];
 
-  if (opdFilter) where.id = opdFilter;
+  if (opdFilter) conditions.push({ id: opdFilter });
   const urusanFilter = params?.kd_urusan || params?.urusanKode;
-  if (urusanFilter) where.kd_urusan = urusanFilter;
-  if (params?.search) {
-    where.OR = [
-      { kd_skpd: { contains: params.search, mode: "insensitive" } },
-      { nm_skpd: { contains: params.search, mode: "insensitive" } },
-      { singkatan: { contains: params.search, mode: "insensitive" } },
-      { kepalaNama: { contains: params.search, mode: "insensitive" } },
-    ];
+  if (urusanFilter) conditions.push({ kd_urusan: urusanFilter });
+
+  if (params?.onlyActiveForSessionYear) {
+    conditions.push(buildActiveOpdWhere(session.tahunAnggaran));
+  } else {
+    if (params?.statusAktif === "AKTIF") {
+      conditions.push({ isActive: true });
+    } else if (params?.statusAktif === "NONAKTIF") {
+      conditions.push({ isActive: false });
+    }
+    if (params?.tahun && Number.isFinite(params.tahun)) {
+      conditions.push(
+        { OR: [{ tahunMulai: null }, { tahunMulai: { lte: params.tahun } }] },
+        { OR: [{ tahunSelesai: null }, { tahunSelesai: { gte: params.tahun } }] }
+      );
+    }
   }
+
+  if (params?.search) {
+    conditions.push({
+      OR: [
+        { kd_skpd: { contains: params.search, mode: "insensitive" } },
+        { nm_skpd: { contains: params.search, mode: "insensitive" } },
+        { singkatan: { contains: params.search, mode: "insensitive" } },
+        { kepalaNama: { contains: params.search, mode: "insensitive" } },
+      ],
+    });
+  }
+
+  const where: Prisma.OpdWhereInput =
+    conditions.length > 0 ? { AND: conditions } : {};
 
   const [items, total] = await Promise.all([
     prisma.opd.findMany({
@@ -604,6 +636,13 @@ export async function listOpd(session: SessionPayload, search?: string) {
 }
 
 export async function createOpd(session: SessionPayload, input: z.infer<typeof opdSchema>) {
+  if (
+    input.tahunMulai != null &&
+    input.tahunSelesai != null &&
+    input.tahunMulai > input.tahunSelesai
+  ) {
+    throw new Error("Tahun Mulai tidak boleh lebih besar dari Tahun Selesai.");
+  }
   const existing = await prisma.opd.findUnique({ where: { kd_skpd: input.kd_skpd } });
   if (existing)
     throw new Error(`Kode SKPD/OPD '${input.kd_skpd}' sudah digunakan oleh ${existing.nm_skpd}.`);

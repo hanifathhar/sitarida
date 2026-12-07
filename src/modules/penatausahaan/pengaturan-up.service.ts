@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 
 export interface PenetapanUpItemPayload {
   opdId: string;
@@ -21,9 +22,9 @@ export interface PengaturanUpFilter {
 export async function getPengaturanUpData(filter: PengaturanUpFilter) {
   const { tahunAnggaran, search } = filter;
 
-  // 1. Ambil seluruh OPD aktif
+  // 1. Ambil seluruh OPD aktif sesuai tahun
   const opds = await prisma.opd.findMany({
-    where: { isActive: true },
+    where: buildActiveOpdWhere(tahunAnggaran),
     orderBy: { kd_skpd: "asc" },
     select: {
       id: true,

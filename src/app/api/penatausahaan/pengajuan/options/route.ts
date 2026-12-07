@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { getSession } from "@/lib/session";
 import {
   pengajuanService,
@@ -34,10 +35,10 @@ export async function GET(req: NextRequest) {
       const isCrossOpd = isSuperadmin || session.isCrossOpd;
 
       const opds = await prisma.opd.findMany({
-        where: {
-          isActive: true,
-          ...(isCrossOpd ? {} : { id: session.opdId || undefined }),
-        },
+        where: buildActiveOpdWhere(
+          tahunAnggaran,
+          isCrossOpd ? undefined : { id: session.opdId || undefined }
+        ),
         orderBy: { kd_skpd: "asc" },
         select: {
           id: true,

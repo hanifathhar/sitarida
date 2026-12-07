@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 
 export async function GET() {
   try {
@@ -20,13 +21,13 @@ export async function GET() {
     let opds: { id: string; kd_skpd: string; nm_skpd: string }[] = [];
     if (isCrossOpd) {
       opds = await prisma.opd.findMany({
-        where: { isActive: true },
+        where: buildActiveOpdWhere(session.tahunAnggaran),
         orderBy: { kd_skpd: "asc" },
         select: { id: true, kd_skpd: true, nm_skpd: true },
       });
     } else if (session.opdId) {
       opds = await prisma.opd.findMany({
-        where: { id: session.opdId, isActive: true },
+        where: buildActiveOpdWhere(session.tahunAnggaran, { id: session.opdId }),
         select: { id: true, kd_skpd: true, nm_skpd: true },
       });
     } else {
@@ -44,7 +45,7 @@ export async function GET() {
       const opdIds = assignedTrskpd.map((t) => t.opdId).filter(Boolean);
       if (opdIds.length > 0) {
         opds = await prisma.opd.findMany({
-          where: { id: { in: opdIds }, isActive: true },
+          where: buildActiveOpdWhere(session.tahunAnggaran, { id: { in: opdIds } }),
           orderBy: { kd_skpd: "asc" },
           select: { id: true, kd_skpd: true, nm_skpd: true },
         });

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { getCmsDbPool } from "@/lib/cms-db";
 import { SessionPayload } from "@/lib/session";
 import { getPetugasPenandatanganByOpd } from "./spp.service";
@@ -53,10 +54,10 @@ export async function getSpmScopeData(session: SessionPayload) {
   const isCrossOpd = isSuperadmin || session.isCrossOpd;
 
   const opds = await prisma.opd.findMany({
-    where: {
-      isActive: true,
-      ...(isCrossOpd ? {} : { id: session.opdId || undefined }),
-    },
+    where: buildActiveOpdWhere(
+      session.tahunAnggaran,
+      isCrossOpd ? undefined : { id: session.opdId || undefined }
+    ),
     select: {
       id: true,
       kd_skpd: true,

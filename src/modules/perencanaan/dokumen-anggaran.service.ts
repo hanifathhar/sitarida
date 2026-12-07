@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 
 export interface DokumenAnggaranParams {
   tahun: number;
@@ -34,9 +35,9 @@ export interface PenandatanganInfo {
 export async function getDokumenAnggaranData(params: DokumenAnggaranParams) {
   const { tahun, opdId } = params;
 
-  // 1. Ambil seluruh OPD
+  // 1. Ambil seluruh OPD aktif sesuai tahun
   const opds = await prisma.opd.findMany({
-    where: { isActive: true },
+    where: buildActiveOpdWhere(tahun),
     orderBy: { kd_skpd: "asc" },
     select: {
       id: true,

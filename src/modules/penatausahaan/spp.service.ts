@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { SessionPayload } from "@/lib/session";
 
 export interface SppFilterParams {
@@ -63,10 +64,10 @@ export async function getSppScopeData(session: SessionPayload) {
   const isCrossOpd = isSuperadmin || session.isCrossOpd;
 
   const opds = await prisma.opd.findMany({
-    where: {
-      isActive: true,
-      ...(isCrossOpd ? {} : { id: session.opdId || undefined }),
-    },
+    where: buildActiveOpdWhere(
+      session.tahunAnggaran,
+      isCrossOpd ? undefined : { id: session.opdId || undefined }
+    ),
     orderBy: { kd_skpd: "asc" },
     select: {
       id: true,

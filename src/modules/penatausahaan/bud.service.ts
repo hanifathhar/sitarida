@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { Prisma } from "@prisma/client";
 import { SessionPayload } from "@/lib/session";
 
@@ -1556,10 +1557,10 @@ export const budService = {
   // ---------------------------------------------------------------------------
   // 7. REFERENSI PENERIMAAN KAS DAERAH
   // ---------------------------------------------------------------------------
-  async getReferensi() {
+  async getReferensi(tahunAnggaran?: number | null) {
     const [opdList, rekeningPendapatan] = await Promise.all([
       prisma.opd.findMany({
-        where: { isActive: true },
+        where: buildActiveOpdWhere(tahunAnggaran),
         select: {
           id: true,
           kd_skpd: true,

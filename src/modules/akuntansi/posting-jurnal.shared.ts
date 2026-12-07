@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import type { SessionPayload } from "@/lib/session";
 
 export type JenisJurnal =
@@ -86,10 +87,10 @@ export async function getRestrictedSkpd(session: SessionPayload): Promise<string
 
 export async function getAkuntansiScope(session: SessionPayload) {
   const isCross = isCrossOpdAkuntansi(session);
-  const opdWhere: any = { isActive: true };
-  if (!isCross && session.opdId) {
-    opdWhere.id = session.opdId;
-  }
+  const opdWhere = buildActiveOpdWhere(
+    session.tahunAnggaran,
+    !isCross && session.opdId ? { id: session.opdId } : undefined
+  );
 
   const [opds, units] = await Promise.all([
     prisma.opd.findMany({

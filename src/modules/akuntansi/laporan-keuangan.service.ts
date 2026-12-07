@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import type { SessionPayload } from "@/lib/session";
 import { getRestrictedSkpd, isCrossOpdAkuntansi } from "./posting-jurnal.shared";
 import {
@@ -53,10 +54,10 @@ export async function getLaporanKeuanganRefs(session: SessionPayload) {
   }
 
   const isCrossOpd = isCrossOpdAkuntansi(session);
-  const opdWhere: any = { isActive: true };
-  if (!isCrossOpd && session.opdId) {
-    opdWhere.id = session.opdId;
-  }
+  const opdWhere = buildActiveOpdWhere(
+    session.tahunAnggaran,
+    !isCrossOpd && session.opdId ? { id: session.opdId } : undefined
+  );
 
   const [opds, units, rek1, rek2, rek3, rek4, rek5, rek6, paKpaAssignments, paKpaPrimaryUsers] = await Promise.all([
     prisma.opd.findMany({

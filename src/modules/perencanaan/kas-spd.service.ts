@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { getAnggaranKasLockStatus } from "./anggaran-kas.service";
 
 export const TRIWULAN_META: Record<
@@ -54,7 +55,7 @@ export const TRIWULAN_META: Record<
 
 export async function listAnggaranKas(tahunAnggaran: number = 2027) {
   const opdList = await prisma.opd.findMany({
-    where: { isActive: true },
+    where: buildActiveOpdWhere(tahunAnggaran),
     orderBy: { kd_skpd: "asc" },
   });
 

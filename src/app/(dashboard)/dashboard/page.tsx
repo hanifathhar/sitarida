@@ -1,5 +1,6 @@
 import React from "react";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { getSession, getSelectedTahunAnggaranId } from "@/lib/session";
 import { getActiveTahunAnggaran } from "@/modules/master-data/master-data.service";
 import ApbdDashboardView, {
@@ -24,11 +25,10 @@ export default async function DashboardPage() {
   // Ambil seluruh daftar OPD aktif, rincian Rekening RKA (trdrka), dan realisasi jurnal (trdmaping + trhmaping)
   const [opdList, rkaRekeningList, mapingDetails] = await Promise.all([
     prisma.opd.findMany({
-      where: isCrossOpd
-        ? { isActive: true }
-        : session.opdId
-          ? { id: session.opdId }
-          : { isActive: true },
+      where: buildActiveOpdWhere(
+        tahunLogin,
+        !isCrossOpd && session.opdId ? { id: session.opdId } : undefined
+      ),
       orderBy: { kd_skpd: "asc" },
       select: {
         id: true,

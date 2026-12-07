@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import type { SessionPayload } from "@/lib/session";
 
 export function isBendaharaPenerimaanAuthorized(session: SessionPayload): boolean {
@@ -45,10 +46,10 @@ export async function getAllowedSkpdFilter(session: SessionPayload): Promise<str
 export const bendaharaPenerimaanService = {
   async getReferensi(session: SessionPayload) {
     const isCross = isCrossOpdPenerimaan(session);
-    const opdWhere: any = { isActive: true };
-    if (!isCross && session.opdId) {
-      opdWhere.id = session.opdId;
-    }
+    const opdWhere = buildActiveOpdWhere(
+      session.tahunAnggaran,
+      !isCross && session.opdId ? { id: session.opdId } : undefined
+    );
 
     const [opds, units, subkegiatans, rekenings] = await Promise.all([
       prisma.opd.findMany({

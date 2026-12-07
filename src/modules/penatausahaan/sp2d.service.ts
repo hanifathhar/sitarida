@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { getCmsDbPool } from "@/lib/cms-db";
 import { SessionPayload } from "@/lib/session";
 import { pullCmsWebSpmStatusToLocal } from "./spm.service";
@@ -77,7 +78,7 @@ export async function getSp2dScopeData(session: SessionPayload) {
   }
 
   const opds = await prisma.opd.findMany({
-    where: { isActive: true },
+    where: buildActiveOpdWhere(session.tahunAnggaran),
     select: {
       id: true,
       kd_skpd: true,

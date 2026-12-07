@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import type { SessionPayload } from "@/lib/session";
 import { getRestrictedSkpd, isCrossOpdAkuntansi } from "./posting-jurnal.shared";
 
@@ -20,10 +21,10 @@ export async function getNeracaSaldoRefs(session: SessionPayload) {
   }
 
   const isCrossOpd = isCrossOpdAkuntansi(session);
-  const opdWhere: any = { isActive: true };
-  if (!isCrossOpd && session.opdId) {
-    opdWhere.id = session.opdId;
-  }
+  const opdWhere = buildActiveOpdWhere(
+    session.tahunAnggaran,
+    !isCrossOpd && session.opdId ? { id: session.opdId } : undefined
+  );
 
   const [opds, units] = await Promise.all([
     prisma.opd.findMany({

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const data = await budService.getReferensi();
+    const data = await budService.getReferensi(session.tahunAnggaran);
 
     return NextResponse.json({ success: true, data });
   } catch (err: any) {

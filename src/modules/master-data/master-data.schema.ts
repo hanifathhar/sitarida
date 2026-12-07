@@ -81,6 +81,16 @@ export const opdSchema = z.object({
   alamat: z.string().optional().nullable(),
   telepon: z.string().optional().nullable(),
   isActive: z.boolean().default(true),
+  tahunMulai: z
+    .preprocess(
+      (v) => (v === "" || v === undefined || v === null ? null : Number(v)),
+      z.number().int().min(2000).max(2100).nullable().optional()
+    ),
+  tahunSelesai: z
+    .preprocess(
+      (v) => (v === "" || v === undefined || v === null ? null : Number(v)),
+      z.number().int().min(2000).max(2100).nullable().optional()
+    ),
 });
 
 // 3. MASTER UNIT KERJA (ms_unit)

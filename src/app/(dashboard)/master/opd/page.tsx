@@ -32,6 +32,9 @@ interface OpdItem {
   kepalaNama: string | null;
   kepalaNip: string | null;
   alamat: string | null;
+  isActive: boolean;
+  tahunMulai: number | null;
+  tahunSelesai: number | null;
   _count: { unitKerjas: number; users: number };
 }
 
@@ -43,6 +46,8 @@ export default function OpdPage() {
   // Filter & Pagination
   const [search, setSearch] = useState("");
   const [urusanFilter, setUrusanFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [tahunFilter, setTahunFilter] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -59,6 +64,9 @@ export default function OpdPage() {
   const [kepalaNama, setKepalaNama] = useState("");
   const [kepalaNip, setKepalaNip] = useState("");
   const [alamat, setAlamat] = useState("");
+  const [isActive, setIsActive] = useState(true);
+  const [tahunMulai, setTahunMulai] = useState("");
+  const [tahunSelesai, setTahunSelesai] = useState("");
 
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
 
@@ -78,7 +86,14 @@ export default function OpdPage() {
     [urusanOptions]
   );
 
-  async function fetchOpd(p = page, l = limit, q = search, urusan = urusanFilter) {
+  async function fetchOpd(
+    p = page,
+    l = limit,
+    q = search,
+    urusan = urusanFilter,
+    st = statusFilter,
+    th = tahunFilter
+  ) {
     setLoading(true);
     const params = new URLSearchParams({
       page: String(p),
@@ -86,6 +101,8 @@ export default function OpdPage() {
     });
     if (q) params.set("search", q);
     if (urusan) params.set("kd_urusan", urusan);
+    if (st && st !== "ALL") params.set("statusAktif", st);
+    if (th.trim()) params.set("tahun", th.trim());
 
     const res = await fetch(`/api/master/opd?${params.toString()}`);
     const json = await res.json();
@@ -121,6 +138,9 @@ export default function OpdPage() {
     setKepalaNama("");
     setKepalaNip("");
     setAlamat("");
+    setIsActive(true);
+    setTahunMulai("");
+    setTahunSelesai("");
     setShowForm(true);
     setFeedback(null);
   }
@@ -135,6 +155,9 @@ export default function OpdPage() {
     setKepalaNama(opd.kepalaNama || "");
     setKepalaNip(opd.kepalaNip || "");
     setAlamat(opd.alamat || "");
+    setIsActive(opd.isActive ?? true);
+    setTahunMulai(opd.tahunMulai != null ? String(opd.tahunMulai) : "");
+    setTahunSelesai(opd.tahunSelesai != null ? String(opd.tahunSelesai) : "");
     setShowForm(true);
     setFeedback(null);
   }
@@ -153,6 +176,9 @@ export default function OpdPage() {
       kepalaNama,
       kepalaNip,
       alamat,
+      isActive,
+      tahunMulai: tahunMulai.trim() ? Number(tahunMulai) : null,
+      tahunSelesai: tahunSelesai.trim() ? Number(tahunSelesai) : null,
     };
 
     const res = await fetch("/api/master/opd", {
@@ -367,6 +393,51 @@ export default function OpdPage() {
                 className="w-full px-3 py-2 text-xs rounded-lg border border-gray-300"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Status OPD
+              </label>
+              <select
+                value={isActive ? "AKTIF" : "NONAKTIF"}
+                onChange={(e) => setIsActive(e.target.value === "AKTIF")}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-gray-300 bg-white font-semibold"
+              >
+                <option value="AKTIF">Aktif</option>
+                <option value="NONAKTIF">Non-Aktif</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Tahun Mulai Aktif
+                </label>
+                <input
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  placeholder="cth: 2026 (kosong = semua)"
+                  value={tahunMulai}
+                  onChange={(e) => setTahunMulai(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-gray-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Tahun Selesai Aktif
+                </label>
+                <input
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  placeholder="cth: 2026 (kosong = seterusnya)"
+                  value={tahunSelesai}
+                  onChange={(e) => setTahunSelesai(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-gray-300 font-mono"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -419,6 +490,34 @@ export default function OpdPage() {
               className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-300 bg-white"
             />
           </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+              fetchOpd(1, limit, search, urusanFilter, e.target.value, tahunFilter);
+            }}
+            className="px-3 py-2 text-xs rounded-lg border border-gray-300 bg-white font-semibold"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="NONAKTIF">Non-Aktif</option>
+          </select>
+
+          <input
+            type="number"
+            min={2000}
+            max={2100}
+            placeholder="Filter Tahun (cth: 2026)"
+            value={tahunFilter}
+            onChange={(e) => {
+              setTahunFilter(e.target.value);
+              setPage(1);
+              fetchOpd(1, limit, search, urusanFilter, statusFilter, e.target.value);
+            }}
+            className="w-40 px-3 py-2 text-xs rounded-lg border border-gray-300 bg-white font-mono"
+          />
         </div>
       </div>
 
@@ -431,6 +530,7 @@ export default function OpdPage() {
                 <th className="py-3 px-4">Kode SKPD (kd_skpd)</th>
                 <th className="py-3 px-4">Nama Perangkat Daerah (nm_skpd)</th>
                 <th className="py-3 px-4">Kepala OPD & NIP</th>
+                <th className="py-3 px-4">Status & Tahun Aktif</th>
                 <th className="py-3 px-4">Statistik Unit & Pengguna</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -438,13 +538,13 @@ export default function OpdPage() {
             <tbody className="divide-y divide-gray-200 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-gray-500">
+                  <td colSpan={6} className="py-8 text-center text-gray-500">
                     Memuat data OPD...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-gray-500">
+                  <td colSpan={6} className="py-8 text-center text-gray-500">
                     Tidak ada data Perangkat Daerah yang sesuai filter.
                   </td>
                 </tr>
@@ -475,6 +575,28 @@ export default function OpdPage() {
                       </div>
                       <div className="text-[11px] font-mono text-gray-500">
                         {opd.kepalaNip ? `NIP. ${opd.kepalaNip}` : ""}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex flex-col gap-1 items-start">
+                        {opd.isActive ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                            Aktif
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold">
+                            Non-Aktif
+                          </span>
+                        )}
+                        <span className="text-[11px] font-mono text-gray-600">
+                          {opd.tahunMulai && opd.tahunSelesai
+                            ? `${opd.tahunMulai} - ${opd.tahunSelesai}`
+                            : opd.tahunMulai
+                              ? `Mulai ${opd.tahunMulai}`
+                              : opd.tahunSelesai
+                                ? `s.d. ${opd.tahunSelesai}`
+                                : "Semua Tahun"}
+                        </span>
                       </div>
                     </td>
                     <td className="py-3 px-4">

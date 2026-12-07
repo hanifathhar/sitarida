@@ -96,6 +96,8 @@ model Opd {
   alamat        String?
   telepon       String?
   isActive      Boolean  @default(true)
+  tahunMulai    Int?
+  tahunSelesai  Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

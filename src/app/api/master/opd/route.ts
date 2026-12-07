@@ -27,12 +27,20 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search") || undefined;
     const kd_urusan =
       searchParams.get("kd_urusan") || searchParams.get("urusanKode") || undefined;
+    const statusAktif = searchParams.get("statusAktif") || undefined;
+    const tahunParam = searchParams.get("tahun");
+    const tahun = tahunParam ? Number(tahunParam) : undefined;
+    const onlyActiveForSessionYear =
+      all && searchParams.get("includeInactive") !== "true";
     const page = Number(searchParams.get("page") || "1");
     const limit = all ? 500 : Number(searchParams.get("limit") || "10");
 
     const paginated = await listOpdPaginated(session, {
       search,
       kd_urusan,
+      statusAktif,
+      tahun,
+      onlyActiveForSessionYear,
       page,
       limit,
     });

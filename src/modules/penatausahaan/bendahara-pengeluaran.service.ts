@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { Prisma } from "@prisma/client";
 import { SessionPayload } from "@/lib/session";
 import { getCmsDbPool } from "@/lib/cms-db";
@@ -65,7 +66,7 @@ export const bendaharaPengeluaranService = {
 
     if (isCrossOpd) {
       opds = await prisma.opd.findMany({
-        where: { isActive: true },
+        where: buildActiveOpdWhere(session.tahunAnggaran),
         select: { id: true, kd_skpd: true, nm_skpd: true },
         orderBy: { kd_skpd: "asc" },
       });
@@ -77,7 +78,7 @@ export const bendaharaPengeluaranService = {
       });
     } else if (session.opdId) {
       opds = await prisma.opd.findMany({
-        where: { id: session.opdId },
+        where: buildActiveOpdWhere(session.tahunAnggaran, { id: session.opdId }),
         select: { id: true, kd_skpd: true, nm_skpd: true },
       });
 

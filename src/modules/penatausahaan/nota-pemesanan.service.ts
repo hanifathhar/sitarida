@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import type { SessionPayload } from "@/lib/session";
 import { isPengajuanAuthorized } from "./pengajuan.service";
 
@@ -72,10 +73,10 @@ export const notaPemesananService = {
 
     const [opds, units] = await Promise.all([
       prisma.opd.findMany({
-        where: {
-          isActive: true,
-          ...(isCrossOpd ? {} : { id: session.opdId || undefined }),
-        },
+        where: buildActiveOpdWhere(
+          session.tahunAnggaran,
+          isCrossOpd ? undefined : { id: session.opdId || undefined }
+        ),
         orderBy: { kd_skpd: "asc" },
         select: { id: true, kd_skpd: true, nm_skpd: true },
       }),

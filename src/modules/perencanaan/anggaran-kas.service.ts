@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { buildActiveOpdWhere } from "@/lib/opd-filter";
 import { SessionPayload } from "@/lib/session";
 import { getAnggaranKasAccessRole, canLockAnggaranKas } from "@/lib/rbac";
 
@@ -187,7 +188,7 @@ export async function batchToggleAllAnggaranKasLock(params: {
 
   const targetStatus = isLocked ? "DIKUNCI" : "DRAFT";
   const allOpds = await prisma.opd.findMany({
-    where: { isActive: true },
+    where: buildActiveOpdWhere(tahunAnggaran),
     select: { id: true, kd_skpd: true, nm_skpd: true },
   });
 
