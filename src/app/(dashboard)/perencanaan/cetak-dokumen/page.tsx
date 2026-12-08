@@ -24,6 +24,17 @@ import {
 } from "lucide-react";
 import ActionBanner from "@/components/ui/ActionBanner";
 import PaginationBar from "@/components/ui/PaginationBar";
+import {
+  formatAngkaPerda,
+  escapeHtml,
+  getDrkaNilai,
+  buildLampiran1Rows,
+  buildLampiran2Rows,
+  buildLampiran4Rows,
+  buildLampiran5Rows,
+  type PerdaUrusanItem,
+  type TahapAnggaran,
+} from "@/modules/perencanaan/perda-reports";
 
 interface OpdItem {
   id: string;
@@ -106,13 +117,7 @@ type DokumenType =
   | "2_RINGKASAN_URUSAN_ORGANISASI"
   | "3_RINCIAN_APBD"
   | "4_REKAP_PROGRAM_KEGIATAN"
-  | "5_KESELARASAN_FUNGSI"
-  | "6_PEMENUHAN_SPM"
-  | "7_SINKRONISASI_RPJMD"
-  | "8_SINKRONISASI_RKPD_PPAS"
-  | "9_SINKRONISASI_PRIORITAS_NASIONAL"
-  | "10_DAFTAR_PEGAWAI"
-  | "11_DAFTAR_PIUTANG";
+  | "5_KESELARASAN_FUNGSI";
 
 interface DokumenMeta {
   id: DokumenType;
@@ -130,9 +135,8 @@ const DOKUMEN_CATALOG: DokumenMeta[] = [
     id: "1_RINGKASAN_APBD",
     no: 1,
     kodeRomawi: "Lampiran I",
-    judul: "Ringkasan APBD Menurut Kelompok & Jenis",
-    subJudulPerda:
-      "RINGKASAN APBD YANG DIKLASIFIKASI MENURUT KELOMPOK DAN JENIS PENDAPATAN, BELANJA, DAN PEMBIAYAAN",
+    judul: "Ringkasan APBD",
+    subJudulPerda: "RINGKASAN APBD",
     orientasi: "portrait",
     icon: PieChart,
     color: "from-blue-600 to-indigo-700",
@@ -143,7 +147,7 @@ const DOKUMEN_CATALOG: DokumenMeta[] = [
     kodeRomawi: "Lampiran II",
     judul: "Ringkasan APBD per Urusan & Organisasi",
     subJudulPerda:
-      "RINGKASAN APBD YANG DIKLASIFIKASIKAN MENURUT URUSAN PEMERINTAHAN DAERAH DAN ORGANISASI",
+      "RINGKASAN APBD MENURUT URUSAN PEMERINTAHAN DAERAH DAN ORGANISASI",
     orientasi: "landscape",
     icon: Building2,
     color: "from-emerald-600 to-teal-700",
@@ -165,7 +169,7 @@ const DOKUMEN_CATALOG: DokumenMeta[] = [
     kodeRomawi: "Lampiran IV",
     judul: "Rekapitulasi Belanja per Program & Kegiatan",
     subJudulPerda:
-      "REKAPITULASI BELANJA MENURUT URUSAN / BIDANG URUSAN / PROGRAM / KEGIATAN / SUB KEGIATAN",
+      "REKAPITULASI ANGGARAN BELANJA DAERAH MENURUT URUSAN PEMERINTAHAAN DAERAH, ORGANISASI, PROGRAM DAN KEGIATAN",
     orientasi: "landscape",
     icon: Layers,
     color: "from-purple-600 to-violet-700",
@@ -176,74 +180,10 @@ const DOKUMEN_CATALOG: DokumenMeta[] = [
     kodeRomawi: "Lampiran V",
     judul: "Rekap Belanja Keselarasan Urusan & Fungsi",
     subJudulPerda:
-      "REKAPITULASI BELANJA DAERAH UNTUK KESELARASAN DAN KETERPADUAN URUSAN PEMERINTAHAN DAERAH DAN FUNGSI DALAM KERANGKA PENGELOLAAN KEUANGAN NEGARA",
+      "REKAPITULASI ANGGARAN BELANJA DAERAH UNTUK KESELARASAN DAN KETERPADUAN URUSAN PEMERINTAHAN DAERAH DAN FUNGSI DALAM RANGKA PENGELOLAAN KEUANGAN NEGARA",
     orientasi: "landscape",
     icon: Coins,
     color: "from-rose-600 to-red-700",
-  },
-  {
-    id: "6_PEMENUHAN_SPM",
-    no: 6,
-    kodeRomawi: "Lampiran VI",
-    judul: "Rekapitulasi Belanja Pemenuhan SPM",
-    subJudulPerda: "REKAPITULASI BELANJA UNTUK PEMENUHAN SPM",
-    orientasi: "landscape",
-    icon: ShieldCheck,
-    color: "from-cyan-600 to-blue-700",
-  },
-  {
-    id: "7_SINKRONISASI_RPJMD",
-    no: 7,
-    kodeRomawi: "Lampiran VII",
-    judul: "Sinkronisasi Program RPJMD / RPD & APBD",
-    subJudulPerda:
-      "SINKRONISASI PROGRAM PADA RPJMD/RPD DENGAN RANCANGAN APBD",
-    orientasi: "portrait",
-    icon: BookOpenText,
-    color: "from-indigo-600 to-sky-700",
-  },
-  {
-    id: "8_SINKRONISASI_RKPD_PPAS",
-    no: 8,
-    kodeRomawi: "Lampiran VIII",
-    judul: "Sinkronisasi RKPD, PPAS & APBD",
-    subJudulPerda:
-      "SINKRONISASI PROGRAM, KEGIATAN DAN SUB KEGIATAN PADA RKPD DAN PPAS DENGAN RANCANGAN PERATURAN DAERAH TENTANG APBD",
-    orientasi: "landscape",
-    icon: FileSpreadsheet,
-    color: "from-pink-600 to-rose-700",
-  },
-  {
-    id: "9_SINKRONISASI_PRIORITAS_NASIONAL",
-    no: 9,
-    kodeRomawi: "Lampiran IX",
-    judul: "Sinkronisasi Prioritas Nasional & Provinsi",
-    subJudulPerda:
-      "SIKRONISASI PROGRAM PRIORITAS NASIONAL DAN PRIORITAS PROVINSI DENGAN PROGRAM PRIORITAS KABUPATEN/KOTA",
-    orientasi: "landscape",
-    icon: HeartHandshake,
-    color: "from-violet-600 to-purple-800",
-  },
-  {
-    id: "10_DAFTAR_PEGAWAI",
-    no: 10,
-    kodeRomawi: "Lampiran X",
-    judul: "Daftar Pegawai per Golongan & Jabatan",
-    subJudulPerda:
-      "DAFTAR JUMLAH PEGAWAI PER GOLONGAN DAN PER JABATAN",
-    orientasi: "portrait",
-    icon: Users2,
-    color: "from-amber-700 to-yellow-800",
-  },
-  {
-    id: "11_DAFTAR_PIUTANG",
-    no: 11,
-    kodeRomawi: "Lampiran XI",
-    judul: "Daftar Piutang Daerah",
-    subJudulPerda: "DAFTAR PIUTANG DAERAH",
-    orientasi: "landscape",
-    icon: Coins,
-    color: "from-[#5E0E14] to-[#991B1B]",
   },
 ];
 
@@ -257,6 +197,7 @@ function formatAngkaTitik(val: number) {
 
 export default function CetakDokumenAnggaranPage() {
   const [tahun, setTahun] = useState<number>(() => new Date().getFullYear());
+  const [tahap, setTahap] = useState<TahapAnggaran>("PENYUSUNAN");
   const [selectedOpdId, setSelectedOpdId] = useState<string>("ALL");
   const [activeDocId, setActiveDocId] =
     useState<DokumenType>("1_RINGKASAN_APBD");
@@ -265,21 +206,22 @@ export default function CetakDokumenAnggaranPage() {
   const [opds, setOpds] = useState<OpdItem[]>([]);
   const [drkaRows, setDrkaRows] = useState<DrkaRow[]>([]);
   const [dpoRows, setDpoRows] = useState<DpoRow[]>([]);
+  const [urusanList, setUrusanList] = useState<PerdaUrusanItem[]>([]);
   const [pejabatInfo, setPejabatInfo] = useState<PejabatDaerahInfo>({
-    namaDaerah: "KABUPATEN TAPANULI SELATAN",
-    ibuKota: "Sipirok",
-    bupatiNama: "DOLLY PASARIBU",
-    bupatiJabatan: "BUPATI TAPANULI SELATAN",
-    sekdaNama: "SOFYAN ADIL, S.Sos, M.A.P",
-    sekdaPangkat: "PEMBINA UTAMA MADYA",
-    sekdaNip: "19730509 199303 1 002",
-    kepalaBpkpadNama: "M. FRANANDA, S.E, M.M",
-    kepalaBpkpadPangkat: "PEMBINA UTAMA MUDA",
-    kepalaBpkpadNip: "19800723 200312 1 002",
-    nomorPerda: "2 TAHUN 2024",
-    tanggalPerda: "31 Desember 2024",
-    nomorPerbup: "29 TAHUN 2024",
-    tanggalPerbup: "31 Desember 2024",
+    namaDaerah: "",
+    ibuKota: "",
+    bupatiNama: "",
+    bupatiJabatan: "",
+    sekdaNama: "",
+    sekdaPangkat: "",
+    sekdaNip: "",
+    kepalaBpkpadNama: "",
+    kepalaBpkpadPangkat: "",
+    kepalaBpkpadNip: "",
+    nomorPerda: "",
+    tanggalPerda: "",
+    nomorPerbup: "",
+    tanggalPerbup: "",
   });
 
   const [searchTable, setSearchTable] = useState("");
@@ -313,6 +255,7 @@ export default function CetakDokumenAnggaranPage() {
         setOpds(json.data.opds || []);
         setDrkaRows(json.data.drkaRows || []);
         setDpoRows(json.data.dpoRows || []);
+        setUrusanList(json.data.urusanList || []);
         if (json.data.pejabatInfo) {
           setPejabatInfo(json.data.pejabatInfo);
         }
@@ -350,25 +293,37 @@ export default function CetakDokumenAnggaranPage() {
     let bel = 0;
     let pembiayaanMasuk = 0;
     let pembiayaanKeluar = 0;
+    let pendPenyusunan = 0;
+    let belPenyusunan = 0;
+    let pembiayaanMasukPenyusunan = 0;
+    let pembiayaanKeluarPenyusunan = 0;
 
     for (const r of drkaRows) {
       const kd = (r.kd_rek6 || "").trim();
-      const val = Number(r.nilai_ubah) || Number(r.nilai) || 0;
+      const val = getDrkaNilai(r, tahap);
+      const valM = getDrkaNilai(r, "PENYUSUNAN");
 
       if (kd.startsWith("4")) {
         pend += val;
+        pendPenyusunan += valM;
       } else if (kd.startsWith("5")) {
         bel += val;
+        belPenyusunan += valM;
       } else if (kd.startsWith("6.2")) {
         pembiayaanKeluar += val;
+        pembiayaanKeluarPenyusunan += valM;
       } else if (kd.startsWith("6")) {
         pembiayaanMasuk += val;
+        pembiayaanMasukPenyusunan += valM;
       }
     }
 
     const surplus = pend - bel;
     const pembiayaanNetto = pembiayaanMasuk - pembiayaanKeluar;
     const silpa = surplus + pembiayaanNetto;
+    const surplusPenyusunan = pendPenyusunan - belPenyusunan;
+    const pembiayaanNettoPenyusunan = pembiayaanMasukPenyusunan - pembiayaanKeluarPenyusunan;
+    const silpaPenyusunan = surplusPenyusunan + pembiayaanNettoPenyusunan;
 
     return {
       pend,
@@ -378,265 +333,33 @@ export default function CetakDokumenAnggaranPage() {
       pembiayaanKeluar,
       pembiayaanNetto,
       silpa,
+      pembiayaanMasukPenyusunan,
+      pembiayaanKeluarPenyusunan,
+      pembiayaanNettoPenyusunan,
+      silpaPenyusunan,
     };
-  }, [drkaRows]);
+  }, [drkaRows, tahap]);
 
-  // Agregasi Baris Lampiran 1: Ringkasan APBD Menurut Kelompok & Jenis
-  const lampiran1Rows = useMemo(() => {
-    interface ItemRow {
-      kode: string;
-      uraian: string;
-      level: 1 | 2 | 3;
-      jumlah: number;
-      dasarHukum: string;
-    }
-    const map = new Map<string, ItemRow>();
+  // Agregasi Baris Lampiran I, II, IV, V sesuai contoh folder PERDA
+  const lampiran1Rows = useMemo(
+    () => buildLampiran1Rows(drkaRows, tahap),
+    [drkaRows, tahap]
+  );
 
-    map.set("4", { kode: "4", uraian: "PENDAPATAN DAERAH", level: 1, jumlah: 0, dasarHukum: "" });
-    map.set("4.1", { kode: "4.1", uraian: "PENDAPATAN ASLI DAERAH (PAD)", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("4.1.01", { kode: "4.1.01", uraian: "Pajak Daerah", level: 3, jumlah: 0, dasarHukum: "UU No. 1 Tahun 2022 / Perda" });
-    map.set("4.1.02", { kode: "4.1.02", uraian: "Retribusi Daerah", level: 3, jumlah: 0, dasarHukum: "Perda Pajak & Retribusi Daerah" });
-    map.set("4.1.03", { kode: "4.1.03", uraian: "Hasil Pengelolaan Kekayaan Daerah yang Dipisahkan", level: 3, jumlah: 0, dasarHukum: "Perda Penyertaan Modal Daerah" });
-    map.set("4.1.04", { kode: "4.1.04", uraian: "Lain-lain PAD yang Sah", level: 3, jumlah: 0, dasarHukum: "Ketentuan Perundang-undangan" });
+  const lampiran2Rows = useMemo(
+    () => buildLampiran2Rows(opds, drkaRows, urusanList, selectedOpdId, tahap),
+    [opds, drkaRows, urusanList, selectedOpdId, tahap]
+  );
 
-    map.set("4.2", { kode: "4.2", uraian: "PENDAPATAN TRANSFER", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("4.2.01", { kode: "4.2.01", uraian: "Pendapatan Transfer Pemerintah Pusat", level: 3, jumlah: 0, dasarHukum: "PMK Alokasi TKD TA Berkenaan" });
-    map.set("4.2.02", { kode: "4.2.02", uraian: "Pendapatan Transfer Antar Daerah", level: 3, jumlah: 0, dasarHukum: "Bagi Hasil Pajak Provinsi" });
+  const lampiran4Rows = useMemo(
+    () => buildLampiran4Rows(opds, drkaRows, urusanList, selectedOpdId, tahap),
+    [opds, drkaRows, urusanList, selectedOpdId, tahap]
+  );
 
-    map.set("4.3", { kode: "4.3", uraian: "LAIN-LAIN PENDAPATAN DAERAH YANG SAH", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("4.3.01", { kode: "4.3.01", uraian: "Pendapatan Hibah", level: 3, jumlah: 0, dasarHukum: "Perjanjian Hibah Daerah (NPHD)" });
-    map.set("4.3.03", { kode: "4.3.03", uraian: "Lain-lain Pendapatan Sesuai dengan Ketentuan Peraturan Perundang-Undangan", level: 3, jumlah: 0, dasarHukum: "Ketentuan Peraturan Perundang-Undangan" });
-
-    map.set("5", { kode: "5", uraian: "BELANJA DAERAH", level: 1, jumlah: 0, dasarHukum: "" });
-    map.set("5.1", { kode: "5.1", uraian: "BELANJA OPERASI", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("5.1.01", { kode: "5.1.01", uraian: "Belanja Pegawai", level: 3, jumlah: 0, dasarHukum: "Peraturan Gaji & Tunjangan ASN" });
-    map.set("5.1.02", { kode: "5.1.02", uraian: "Belanja Barang dan Jasa", level: 3, jumlah: 0, dasarHukum: "SSH / Standar Harga Satuan" });
-    map.set("5.1.05", { kode: "5.1.05", uraian: "Belanja Hibah", level: 3, jumlah: 0, dasarHukum: "Keputusan Bupati tentang Penerima Hibah" });
-    map.set("5.1.06", { kode: "5.1.06", uraian: "Belanja Bantuan Sosial", level: 3, jumlah: 0, dasarHukum: "Keputusan Bupati tentang Bansos" });
-
-    map.set("5.2", { kode: "5.2", uraian: "BELANJA MODAL", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("5.2.01", { kode: "5.2.01", uraian: "Belanja Modal Tanah", level: 3, jumlah: 0, dasarHukum: "Dokumen Perencanaan Pengadaan Tanah" });
-    map.set("5.2.02", { kode: "5.2.02", uraian: "Belanja Modal Peralatan dan Mesin", level: 3, jumlah: 0, dasarHukum: "SSH / Standar Kebutuhan BMD" });
-    map.set("5.2.03", { kode: "5.2.03", uraian: "Belanja Modal Gedung dan Bangunan", level: 3, jumlah: 0, dasarHukum: "HSPK / Rencana Teknis Pembangunan" });
-    map.set("5.2.04", { kode: "5.2.04", uraian: "Belanja Modal Jalan, Jaringan, dan Irigasi", level: 3, jumlah: 0, dasarHukum: "HSPK Pekerjaan Fisik / Ke-PU-an" });
-
-    map.set("5.3", { kode: "5.3", uraian: "BELANJA TIDAK TERDUGA", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("5.3.01", { kode: "5.3.01", uraian: "Belanja Tidak Terduga", level: 3, jumlah: 0, dasarHukum: "Ketentuan Penanggulangan Keadaan Darurat" });
-
-    map.set("5.4", { kode: "5.4", uraian: "BELANJA TRANSFER", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("5.4.01", { kode: "5.4.01", uraian: "Belanja Bagi Hasil", level: 3, jumlah: 0, dasarHukum: "Bagi Hasil Pajak/Retribusi ke Desa" });
-    map.set("5.4.02", { kode: "5.4.02", uraian: "Belanja Bantuan Keuangan", level: 3, jumlah: 0, dasarHukum: "Bantuan Keuangan Khusus / Desa" });
-
-    map.set("6", { kode: "6", uraian: "PEMBIAYAAN DAERAH", level: 1, jumlah: 0, dasarHukum: "" });
-    map.set("6.1", { kode: "6.1", uraian: "PENERIMAAN PEMBIAYAAN", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("6.1.01", { kode: "6.1.01", uraian: "Sisa Lebih Perhitungan Anggaran Tahun Sebelumnya (SiLPA)", level: 3, jumlah: 0, dasarHukum: "LHP BPK atas LKPD Tahun Lalu" });
-    map.set("6.2", { kode: "6.2", uraian: "PENGELUARAN PEMBIAYAAN", level: 2, jumlah: 0, dasarHukum: "" });
-    map.set("6.2.02", { kode: "6.2.02", uraian: "Penyertaan Modal Daerah", level: 3, jumlah: 0, dasarHukum: "Perda Penyertaan Modal Daerah" });
-
-    for (const r of drkaRows) {
-      const kd = (r.kd_rek6 || "").trim();
-      const val = Number(r.nilai_ubah) || Number(r.nilai) || 0;
-
-      if (kd.startsWith("4")) {
-        map.get("4")!.jumlah += val;
-        if (kd.startsWith("4.1")) {
-          map.get("4.1")!.jumlah += val;
-          for (const sub of ["4.1.01", "4.1.02", "4.1.03", "4.1.04"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        } else if (kd.startsWith("4.2")) {
-          map.get("4.2")!.jumlah += val;
-          for (const sub of ["4.2.01", "4.2.02"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        } else {
-          map.get("4.3")!.jumlah += val;
-          for (const sub of ["4.3.01", "4.3.03"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        }
-      } else if (kd.startsWith("5")) {
-        map.get("5")!.jumlah += val;
-        if (kd.startsWith("5.1")) {
-          map.get("5.1")!.jumlah += val;
-          for (const sub of ["5.1.01", "5.1.02", "5.1.05", "5.1.06"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        } else if (kd.startsWith("5.2")) {
-          map.get("5.2")!.jumlah += val;
-          for (const sub of ["5.2.01", "5.2.02", "5.2.03", "5.2.04"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        } else if (kd.startsWith("5.3")) {
-          map.get("5.3")!.jumlah += val;
-          map.get("5.3.01")!.jumlah += val;
-        } else if (kd.startsWith("5.4")) {
-          map.get("5.4")!.jumlah += val;
-          for (const sub of ["5.4.01", "5.4.02"]) {
-            if (kd.startsWith(sub)) map.get(sub)!.jumlah += val;
-          }
-        }
-      } else if (kd.startsWith("6.2")) {
-        map.get("6")!.jumlah += val;
-        map.get("6.2")!.jumlah += val;
-        map.get("6.2.02")!.jumlah += val;
-      } else if (kd.startsWith("6")) {
-        map.get("6")!.jumlah += val;
-        map.get("6.1")!.jumlah += val;
-        map.get("6.1.01")!.jumlah += val;
-      }
-    }
-
-    return Array.from(map.values());
-  }, [drkaRows]);
-
-  // Agregasi Baris Lampiran 2: Ringkasan APBD per Urusan & Organisasi
-  const lampiran2Rows = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        kd_skpd: string;
-        nm_skpd: string;
-        pendapatan: number;
-        operasi: number;
-        modal: number;
-        btt: number;
-        transfer: number;
-        totalBelanja: number;
-        surplus: number;
-      }
-    >();
-
-    for (const o of opds) {
-      map.set(o.kd_skpd, {
-        kd_skpd: o.kd_skpd,
-        nm_skpd: o.nm_skpd,
-        pendapatan: 0,
-        operasi: 0,
-        modal: 0,
-        btt: 0,
-        transfer: 0,
-        totalBelanja: 0,
-        surplus: 0,
-      });
-    }
-
-    for (const r of drkaRows) {
-      const kd = (r.kd_rek6 || "").trim();
-      const val = Number(r.nilai_ubah) || Number(r.nilai) || 0;
-
-      let entry = map.get(r.kd_skpd);
-      if (!entry) {
-        entry = {
-          kd_skpd: r.kd_skpd,
-          nm_skpd: r.nm_skpd,
-          pendapatan: 0,
-          operasi: 0,
-          modal: 0,
-          btt: 0,
-          transfer: 0,
-          totalBelanja: 0,
-          surplus: 0,
-        };
-        map.set(r.kd_skpd, entry);
-      }
-
-      if (kd.startsWith("4")) {
-        entry.pendapatan += val;
-      } else if (kd.startsWith("5")) {
-        entry.totalBelanja += val;
-        if (kd.startsWith("5.1")) entry.operasi += val;
-        else if (kd.startsWith("5.2")) entry.modal += val;
-        else if (kd.startsWith("5.3")) entry.btt += val;
-        else if (kd.startsWith("5.4")) entry.transfer += val;
-      }
-    }
-
-    return Array.from(map.values())
-      .map((item) => ({
-        ...item,
-        surplus: item.pendapatan - item.totalBelanja,
-      }))
-      .filter((row) =>
-        selectedOpdId === "ALL"
-          ? true
-          : row.kd_skpd === selectedOpdId ||
-            opds.find((o) => o.id === selectedOpdId)?.kd_skpd === row.kd_skpd
-      )
-      .sort((a, b) => a.kd_skpd.localeCompare(b.kd_skpd));
-  }, [opds, drkaRows, selectedOpdId]);
-
-  // Agregasi Baris Lampiran 4: Rekapitulasi Belanja per Program & Kegiatan
-  const lampiran4Rows = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        kd_skpd: string;
-        nm_skpd: string;
-        kd_program: string;
-        nm_program: string;
-        kd_kegiatan: string;
-        nm_kegiatan: string;
-        kd_sub_kegiatan: string;
-        nm_sub_kegiatan: string;
-        operasi: number;
-        modal: number;
-        btt: number;
-        transfer: number;
-        total: number;
-        lokasi: string;
-        sumberDana: string;
-      }
-    >();
-
-    for (const r of drkaRows) {
-      const kd = (r.kd_rek6 || "").trim();
-      if (!kd.startsWith("5")) continue;
-
-      const key = `${r.kd_skpd}__${r.kd_sub_kegiatan}`;
-      let entry = map.get(key);
-      if (!entry) {
-        entry = {
-          kd_skpd: r.kd_skpd,
-          nm_skpd: r.nm_skpd,
-          kd_program: r.kd_program,
-          nm_program: r.nm_program,
-          kd_kegiatan: r.kd_kegiatan,
-          nm_kegiatan: r.nm_kegiatan,
-          kd_sub_kegiatan: r.kd_sub_kegiatan,
-          nm_sub_kegiatan: r.nm_sub_kegiatan,
-          operasi: 0,
-          modal: 0,
-          btt: 0,
-          transfer: 0,
-          total: 0,
-          lokasi: "Kab. Tapanuli Selatan",
-          sumberDana: "Dana Alokasi Umum (DAU) / PAD",
-        };
-        map.set(key, entry);
-      }
-
-      const val = Number(r.nilai_ubah) || Number(r.nilai) || 0;
-      entry.total += val;
-
-      if (kd.startsWith("5.1")) entry.operasi += val;
-      else if (kd.startsWith("5.2")) entry.modal += val;
-      else if (kd.startsWith("5.3")) entry.btt += val;
-      else if (kd.startsWith("5.4")) entry.transfer += val;
-    }
-
-    return Array.from(map.values())
-      .filter((row) =>
-        selectedOpdId === "ALL"
-          ? true
-          : row.kd_skpd === selectedOpdId ||
-            opds.find((o) => o.id === selectedOpdId)?.kd_skpd === row.kd_skpd
-      )
-      .map((r, idx) => ({
-        no: idx + 1,
-        ...r,
-      }));
-  }, [drkaRows, selectedOpdId, opds]);
+  const lampiran5Rows = useMemo(
+    () => buildLampiran5Rows(opds, drkaRows, selectedOpdId, tahap),
+    [opds, drkaRows, selectedOpdId, tahap]
+  );
 
   // Filter Baris Tabel yang Aktif
   const activeTableData = useMemo(() => {
@@ -646,26 +369,35 @@ export default function CetakDokumenAnggaranPage() {
       return lampiran1Rows.filter(
         (r) =>
           !q ||
-          r.kode.toLowerCase().includes(q) ||
-          r.uraian.toLowerCase().includes(q)
+          (r.level !== "spacer" &&
+            (r.kode.toLowerCase().includes(q) ||
+              r.uraian.toLowerCase().includes(q)))
       );
     }
     if (activeDocId === "2_RINGKASAN_URUSAN_ORGANISASI") {
       return lampiran2Rows.filter(
         (r) =>
           !q ||
-          r.kd_skpd.toLowerCase().includes(q) ||
-          r.nm_skpd.toLowerCase().includes(q)
+          r.kode.toLowerCase().includes(q) ||
+          r.uraian.toLowerCase().includes(q)
       );
     }
     if (activeDocId === "4_REKAP_PROGRAM_KEGIATAN") {
       return lampiran4Rows.filter(
         (r) =>
           !q ||
-          r.nm_skpd.toLowerCase().includes(q) ||
-          r.nm_program.toLowerCase().includes(q) ||
-          r.nm_kegiatan.toLowerCase().includes(q) ||
-          r.nm_sub_kegiatan.toLowerCase().includes(q)
+          r.kode.toLowerCase().includes(q) ||
+          r.uraian.toLowerCase().includes(q)
+      );
+    }
+    if (activeDocId === "5_KESELARASAN_FUNGSI") {
+      return lampiran5Rows.filter(
+        (r) =>
+          !q ||
+          `${r.kdFungsi}.${r.kdSubFungsi}.${r.kdUrusan}.${r.kdBidang}`
+            .toLowerCase()
+            .includes(q) ||
+          r.uraian.toLowerCase().includes(q)
       );
     }
     if (activeDocId === "3_RINCIAN_APBD") {
@@ -693,6 +425,7 @@ export default function CetakDokumenAnggaranPage() {
     lampiran1Rows,
     lampiran2Rows,
     lampiran4Rows,
+    lampiran5Rows,
     drkaRows,
   ]);
 
@@ -704,79 +437,32 @@ export default function CetakDokumenAnggaranPage() {
   }, [activeTableData, safePage, tableLimit]);
 
   // =========================================================================
-  // GENERATOR HTML LAPORAN PERSIS SESUAI FOLDER "Perda APBD TA. 2025"
+  // GENERATOR HTML LAPORAN PERSIS SESUAI FOLDER "PERDA"
   // =========================================================================
   const generatePerda2025ReportHtml = (): string => {
-    const isLandscape = activeDocMeta.orientasi === "landscape";
+    const isPerubahan = tahap === "PERUBAHAN";
+    const isLandscape = activeDocMeta.orientasi === "landscape" || isPerubahan;
     const pageSize = isLandscape ? "A4 landscape" : "A4 portrait";
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const logoUrl = `${origin}/logo_tapsel.png`;
 
     let tableHeaders = "";
     let tableRows = "";
 
     if (activeDocId === "1_RINGKASAN_APBD") {
-      tableHeaders = `
+      tableHeaders = isPerubahan
+        ? `
         <tr>
-          <th style="width: 140px;">KODE</th>
-          <th>URAIAN</th>
-          <th style="width: 170px;">JUMLAH (Rp)</th>
-          <th style="width: 190px;">DASAR HUKUM</th>
-        </tr>
-        <tr style="background: #f8fafc; font-size: 8.5pt;">
-          <th>1</th>
-          <th>2</th>
-          <th>3</th>
-          <th>4</th>
-        </tr>
-      `;
-      tableRows = lampiran1Rows
-        .map(
-          (r) => `
-        <tr style="font-weight: ${r.level === 1 ? "bold" : r.level === 2 ? "bold" : "normal"}; background-color: ${r.level === 1 ? "#f1f5f9" : "#fff"};">
-          <td style="font-family: monospace;">${r.kode}</td>
-          <td style="padding-left: ${r.level === 1 ? "6px" : r.level === 2 ? "18px" : "32px"};">${r.uraian}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.jumlah)}</td>
-          <td style="font-size: 8.5pt;">${r.dasarHukum || "-"}</td>
-        </tr>
-      `
-        )
-        .join("");
-
-      // Baris Surplus/Defisit, Netto & SILPA persis Lampiran 1 Perda 2025
-      tableRows += `
-        <tr style="font-weight: bold; background: #fff;">
-          <td></td>
-          <td style="padding-left: 18px;">SURPLUS / (DEFISIT)</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(apbdSummary.surplus)}</td>
-          <td></td>
-        </tr>
-        <tr style="font-weight: bold; background: #fff;">
-          <td></td>
-          <td style="padding-left: 18px;">PEMBIAYAAN NETTO</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(apbdSummary.pembiayaanNetto)}</td>
-          <td></td>
-        </tr>
-        <tr style="font-weight: bold; background: #f8fafc; border-top: 2px solid #000;">
-          <td></td>
-          <td>SISA LEBIH PEMBIAYAAN ANGGARAN TAHUN BERKENAAN (SILPA)</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(apbdSummary.silpa)}</td>
-          <td></td>
-        </tr>
-      `;
-    } else if (activeDocId === "2_RINGKASAN_URUSAN_ORGANISASI") {
-      tableHeaders = `
-        <tr>
-          <th rowspan="2" style="width: 130px;">Kode</th>
-          <th rowspan="2">Urusan Pemerintah Daerah / Organisasi</th>
-          <th rowspan="2" style="width: 130px;">Pendapatan (Rp)</th>
-          <th colspan="4">Belanja (Rp)</th>
-          <th rowspan="2" style="width: 140px;">Jumlah Belanja (Rp)</th>
-          <th rowspan="2" style="width: 130px;">Surplus / (Defisit) (Rp)</th>
+          <th rowspan="2" style="width: 75px;">NOMOR<br/>URUT</th>
+          <th rowspan="2">URAIAN</th>
+          <th colspan="2">JUMLAH</th>
+          <th colspan="2">Bertambah /(Berkurang)</th>
         </tr>
         <tr>
-          <th style="width: 110px;">Operasi</th>
-          <th style="width: 110px;">Modal</th>
-          <th style="width: 100px;">Tidak Terduga</th>
-          <th style="width: 110px;">Transfer</th>
+          <th style="width: 130px;">Sebelum<br/>Perubahan</th>
+          <th style="width: 130px;">Setelah<br/>Perubahan</th>
+          <th style="width: 130px;">Rp</th>
+          <th style="width: 70px;">%</th>
         </tr>
         <tr style="font-size: 8.5pt;">
           <th>1</th>
@@ -785,82 +471,521 @@ export default function CetakDokumenAnggaranPage() {
           <th>4</th>
           <th>5</th>
           <th>6</th>
-          <th>7</th>
-          <th>8 = (4+5+6+7)</th>
-          <th>9 = (3-8)</th>
-        </tr>
-      `;
-      tableRows = lampiran2Rows
-        .map(
-          (r) => `
-        <tr>
-          <td style="font-family: monospace;">${r.kd_skpd}</td>
-          <td>${r.nm_skpd}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.pendapatan)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.operasi)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.modal)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.btt)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.transfer)}</td>
-          <td style="text-align: right; font-family: monospace; font-weight: bold;">${formatAngkaTitik(r.totalBelanja)}</td>
-          <td style="text-align: right; font-family: monospace; font-weight: bold;">${formatAngkaTitik(r.surplus)}</td>
         </tr>
       `
-        )
-        .join("");
-    } else if (activeDocId === "4_REKAP_PROGRAM_KEGIATAN") {
-      tableHeaders = `
+        : `
         <tr>
-          <th rowspan="2" style="width: 35px;">No</th>
-          <th rowspan="2" style="width: 130px;">Kode</th>
-          <th rowspan="2">Urusan / Bidang Urusan / Program / Kegiatan / Sub Kegiatan</th>
-          <th rowspan="2">Indikator Kinerja</th>
-          <th rowspan="2" style="width: 80px;">Target</th>
-          <th colspan="5">Pagu Belanja (Rp)</th>
-          <th rowspan="2" style="width: 100px;">Lokasi</th>
-          <th rowspan="2" style="width: 110px;">Sumber Dana</th>
-        </tr>
-        <tr>
-          <th style="width: 95px;">Operasi</th>
-          <th style="width: 95px;">Modal</th>
-          <th style="width: 85px;">Tidak Terduga</th>
-          <th style="width: 85px;">Transfer</th>
-          <th style="width: 110px;">Total</th>
+          <th style="width: 95px;">NOMOR<br/>URUT</th>
+          <th>URAIAN</th>
+          <th style="width: 175px;">JUMLAH<br/>(Rp)</th>
         </tr>
         <tr style="font-size: 8.5pt;">
-          <th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th>
+          <th>1</th>
+          <th>2</th>
+          <th>3</th>
         </tr>
       `;
-      tableRows = lampiran4Rows
-        .slice(0, 400)
-        .map(
-          (r) => `
-        <tr>
-          <td style="text-align: center;">${r.no}</td>
-          <td style="font-family: monospace;">${r.kd_sub_kegiatan}</td>
-          <td><strong>${r.nm_skpd}</strong><br/>${r.nm_sub_kegiatan}</td>
-          <td style="font-size: 8.5pt;">Capaian Layanan Urusan Pemerintahan</td>
-          <td style="text-align: center;">100 %</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.operasi)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.modal)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.btt)}</td>
-          <td style="text-align: right; font-family: monospace;">${formatAngkaTitik(r.transfer)}</td>
-          <td style="text-align: right; font-family: monospace; font-weight: bold;">${formatAngkaTitik(r.total)}</td>
-          <td style="font-size: 8.5pt;">${r.lokasi}</td>
-          <td style="font-size: 8.5pt;">${r.sumberDana}</td>
+      tableRows = lampiran1Rows
+        .map((r) => {
+          if (r.level === "spacer") {
+            return isPerubahan
+              ? `<tr><td style="height: 14px;">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>`
+              : `<tr><td style="height: 14px;">&nbsp;</td><td></td><td></td></tr>`;
+          }
+          const isBold = r.level === 1 || r.level === 2 || r.level === "total";
+          if (isPerubahan) {
+            const hasVal = r.jumlah !== null && r.jumlahPerubahan !== null;
+            const sebelum = r.jumlah || 0;
+            const setelah = r.jumlahPerubahan || 0;
+            const selisih = setelah - sebelum;
+            const persen =
+              sebelum !== 0
+                ? (selisih / Math.abs(sebelum)) * 100
+                : setelah !== 0
+                  ? 100
+                  : 0;
+            return `
+        <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+          <td>${escapeHtml(r.kode)}</td>
+          <td>${escapeHtml(r.uraian)}</td>
+          <td style="text-align: right;">${!hasVal ? "" : formatAngkaPerda(sebelum)}</td>
+          <td style="text-align: right;">${!hasVal ? "" : formatAngkaPerda(setelah)}</td>
+          <td style="text-align: right;">${!hasVal ? "" : formatAngkaPerda(selisih)}</td>
+          <td style="text-align: right;">${!hasVal ? "" : formatAngkaPerda(persen)}</td>
         </tr>
-      `
-        )
+      `;
+          }
+          return `
+        <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+          <td>${escapeHtml(r.kode)}</td>
+          <td>${escapeHtml(r.uraian)}</td>
+          <td style="text-align: right;">${r.jumlah === null ? "" : formatAngkaPerda(r.jumlah)}</td>
+        </tr>
+      `;
+        })
         .join("");
+    } else if (activeDocId === "2_RINGKASAN_URUSAN_ORGANISASI") {
+      const topRow = lampiran2Rows[0] || {
+        pendapatan: 0,
+        belanjaTidakLangsung: 0,
+        belanjaLangsung: 0,
+        jumlahBelanja: 0,
+        pendapatanPerubahan: 0,
+        belanjaTidakLangsungPerubahan: 0,
+        belanjaLangsungPerubahan: 0,
+        jumlahBelanjaPerubahan: 0,
+      };
+      const surplusM = topRow.pendapatan - topRow.jumlahBelanja;
+      const surplusU = topRow.pendapatanPerubahan - topRow.jumlahBelanjaPerubahan;
+
+      if (isPerubahan) {
+        tableHeaders = `
+          <tr>
+            <th rowspan="3" style="width: 95px;">KODE</th>
+            <th rowspan="3">URAIAN</th>
+            <th colspan="2">PENDAPATAN</th>
+            <th colspan="6">BELANJA (Rp)</th>
+          </tr>
+          <tr>
+            <th rowspan="2" style="width: 105px;">Penyusunan</th>
+            <th rowspan="2" style="width: 105px;">Perubahan</th>
+            <th colspan="3">Penyusunan</th>
+            <th colspan="3">Perubahan</th>
+          </tr>
+          <tr style="font-size: 7.5pt;">
+            <th style="width: 95px;">BELANJA<br/>TIDAK<br/>LANGSUNG</th>
+            <th style="width: 95px;">BELANJA<br/>LANGSUNG</th>
+            <th style="width: 100px;">JUMLAH</th>
+            <th style="width: 95px;">BELANJA<br/>TIDAK<br/>LANGSUNG</th>
+            <th style="width: 95px;">BELANJA<br/>LANGSUNG</th>
+            <th style="width: 100px;">JUMLAH</th>
+          </tr>
+          <tr style="font-size: 8pt;">
+            <th>1</th><th>2</th><th>3</th><th></th><th>4</th><th>5</th><th>6</th><th>4</th><th>5</th><th>6</th>
+          </tr>
+        `;
+        tableRows = lampiran2Rows
+          .map((r) => {
+            const isBold = r.level === 0 || r.level === 1 || r.level === 2;
+            return `
+          <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+            <td>${escapeHtml(r.kode)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pendapatan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pendapatanPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaTidakLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlahBelanja)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaTidakLangsungPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaLangsungPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlahBelanjaPerubahan)}</td>
+          </tr>
+        `;
+          })
+          .join("");
+        tableRows += `
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pendapatan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pendapatanPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaTidakLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlahBelanja)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaTidakLangsungPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaLangsungPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlahBelanjaPerubahan)}</td>
+          </tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>SURPLUS/(DEFISIT)</td>
+            <td colspan="4"></td>
+            <td style="text-align: right;">${formatAngkaPerda(surplusM)}</td>
+            <td colspan="2"></td>
+            <td style="text-align: right;">${formatAngkaPerda(surplusU)}</td>
+          </tr>
+          <tr><td colspan="10" style="height: 12px;">&nbsp;</td></tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>PEMBIAYAAN</td>
+            <td colspan="2" style="text-align: center;">Penerimaan Pembiayaan</td>
+            <td colspan="2" style="text-align: center;">Pengeluaran Pembiayaan</td>
+            <td colspan="2" style="text-align: center;">Jumlah Netto</td>
+            <td colspan="2" style="text-align: center;">SILPA</td>
+          </tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>Penyusunan</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanMasukPenyusunan)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanKeluarPenyusunan)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanNettoPenyusunan)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.silpaPenyusunan)}</td>
+          </tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>Perubahan</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanMasuk)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanKeluar)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanNetto)}</td>
+            <td colspan="2" style="text-align: right;">${formatAngkaPerda(apbdSummary.silpa)}</td>
+          </tr>
+        `;
+      } else {
+        tableHeaders = `
+          <tr>
+            <th rowspan="2" style="width: 120px;">KODE</th>
+            <th rowspan="2">URAIAN</th>
+            <th rowspan="2" style="width: 125px;">PENDAPATAN<br/>(Rp)</th>
+            <th colspan="3">BELANJA (Rp)</th>
+          </tr>
+          <tr>
+            <th style="width: 120px;">BELANJA<br/>TIDAK<br/>LANGSUNG</th>
+            <th style="width: 120px;">BELANJA<br/>LANGSUNG</th>
+            <th style="width: 125px;">JUMLAH</th>
+          </tr>
+          <tr style="font-size: 8.5pt;">
+            <th>1</th>
+            <th>2</th>
+            <th>3</th>
+            <th>4</th>
+            <th>5</th>
+            <th>6</th>
+          </tr>
+        `;
+        tableRows = lampiran2Rows
+          .map((r) => {
+            const isBold = r.level === 0 || r.level === 1 || r.level === 2;
+            return `
+          <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+            <td>${escapeHtml(r.kode)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pendapatan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaTidakLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.belanjaLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlahBelanja)}</td>
+          </tr>
+        `;
+          })
+          .join("");
+
+        tableRows += `
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pendapatan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaTidakLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.belanjaLangsung)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlahBelanja)}</td>
+          </tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>SURPLUS/(DEFISIT)</td>
+            <td colspan="3"></td>
+            <td style="text-align: right;">${formatAngkaPerda(surplusM)}</td>
+          </tr>
+          <tr><td colspan="6" style="height: 12px;">&nbsp;</td></tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>PEMBIAYAAN</td>
+            <td style="text-align: center;">Penerimaan<br/>Pembiayaan</td>
+            <td style="text-align: center;">Pengeluaran<br/>Pembiayaan</td>
+            <td style="text-align: center;">Jumlah<br/>Netto</td>
+            <td style="text-align: center;">SILPA</td>
+          </tr>
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td></td>
+            <td style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanMasuk)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanKeluar)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(apbdSummary.pembiayaanNetto)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(apbdSummary.silpa)}</td>
+          </tr>
+        `;
+      }
+    } else if (activeDocId === "4_REKAP_PROGRAM_KEGIATAN") {
+      const topRow = lampiran4Rows[0] || {
+        pegawai: 0,
+        barangJasa: 0,
+        modal: 0,
+        jumlah: 0,
+        pegawaiPerubahan: 0,
+        barangJasaPerubahan: 0,
+        modalPerubahan: 0,
+        jumlahPerubahan: 0,
+      };
+      if (isPerubahan) {
+        tableHeaders = `
+          <tr>
+            <th rowspan="3" style="width: 135px;">KODE</th>
+            <th rowspan="3">URAIAN, URUSAN, ORGANISASI<br/>PROGRAM DAN KEGIATAN</th>
+            <th colspan="8">BELANJA LANGSUNG (Rp)</th>
+          </tr>
+          <tr>
+            <th colspan="4">Penyusunan</th>
+            <th colspan="4">Perubahan</th>
+          </tr>
+          <tr style="font-size: 7.5pt;">
+            <th style="width: 85px;">BELANJA<br/>PEGAWAI</th>
+            <th style="width: 85px;">BELANJA<br/>BARANG DAN<br/>JASA</th>
+            <th style="width: 85px;">BELANJA<br/>MODAL</th>
+            <th style="width: 90px;">JUMLAH</th>
+            <th style="width: 85px;">BELANJA<br/>PEGAWAI</th>
+            <th style="width: 85px;">BELANJA<br/>BARANG DAN<br/>JASA</th>
+            <th style="width: 85px;">BELANJA<br/>MODAL</th>
+            <th style="width: 90px;">JUMLAH</th>
+          </tr>
+          <tr style="font-size: 8pt;">
+            <th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>3</th><th>4</th><th>5</th><th>6</th>
+          </tr>
+        `;
+        tableRows = lampiran4Rows
+          .map((r) => {
+            const isBold = r.level <= 4;
+            return `
+          <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+            <td>${escapeHtml(r.kode)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pegawai)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.barangJasa)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlah)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pegawaiPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.barangJasaPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modalPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlahPerubahan)}</td>
+          </tr>
+        `;
+          })
+          .join("");
+        tableRows += `
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pegawai)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.barangJasa)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlah)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pegawaiPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.barangJasaPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.modalPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlahPerubahan)}</td>
+          </tr>
+        `;
+      } else {
+        tableHeaders = `
+          <tr>
+            <th rowspan="2" style="width: 175px;">KODE</th>
+            <th rowspan="2">URAIAN, URUSAN, ORGANISASI<br/>PROGRAM DAN KEGIATAN</th>
+            <th colspan="4">BELANJA LANGSUNG (Rp)</th>
+          </tr>
+          <tr>
+            <th style="width: 105px;">BELANJA<br/>PEGAWAI</th>
+            <th style="width: 105px;">BELANJA<br/>BARANG DAN<br/>JASA</th>
+            <th style="width: 105px;">BELANJA<br/>MODAL</th>
+            <th style="width: 115px;">JUMLAH</th>
+          </tr>
+          <tr style="font-size: 8.5pt;">
+            <th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th>
+          </tr>
+        `;
+        tableRows = lampiran4Rows
+          .map((r) => {
+            const isBold = r.level <= 4;
+            return `
+          <tr style="font-weight: ${isBold ? "bold" : "normal"};">
+            <td>${escapeHtml(r.kode)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.pegawai)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.barangJasa)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlah)}</td>
+          </tr>
+        `;
+          })
+          .join("");
+        tableRows += `
+          <tr style="font-weight: bold;">
+            <td></td>
+            <td>JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.pegawai)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.barangJasa)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(topRow.jumlah)}</td>
+          </tr>
+        `;
+      }
+    } else if (activeDocId === "5_KESELARASAN_FUNGSI") {
+      const totals = lampiran5Rows.reduce(
+        (acc, r) => {
+          if (r.isFungsiHeader) {
+            acc.op += r.operasi;
+            acc.mod += r.modal;
+            acc.btt += r.btt;
+            acc.trf += r.transfer;
+            acc.jml += r.jumlah;
+            acc.opU += r.operasiPerubahan;
+            acc.modU += r.modalPerubahan;
+            acc.bttU += r.bttPerubahan;
+            acc.trfU += r.transferPerubahan;
+            acc.jmlU += r.jumlahPerubahan;
+          }
+          return acc;
+        },
+        { op: 0, mod: 0, btt: 0, trf: 0, jml: 0, opU: 0, modU: 0, bttU: 0, trfU: 0, jmlU: 0 }
+      );
+      if (isPerubahan) {
+        tableHeaders = `
+          <tr>
+            <th rowspan="3" colspan="4" style="width: 82px;">KODE</th>
+            <th rowspan="3">URAIAN</th>
+            <th colspan="10">KELOMPOK BELANJA</th>
+          </tr>
+          <tr>
+            <th colspan="5">Penyusunan</th>
+            <th colspan="5">Perubahan</th>
+          </tr>
+          <tr style="font-size: 7pt;">
+            <th style="width: 78px;">OPERASI</th>
+            <th style="width: 78px;">MODAL</th>
+            <th style="width: 70px;">TIDAK<br/>TERDUGA</th>
+            <th style="width: 78px;">TRANSFER</th>
+            <th style="width: 82px;">JUMLAH</th>
+            <th style="width: 78px;">OPERASI</th>
+            <th style="width: 78px;">MODAL</th>
+            <th style="width: 70px;">TIDAK<br/>TERDUGA</th>
+            <th style="width: 78px;">TRANSFER</th>
+            <th style="width: 82px;">JUMLAH</th>
+          </tr>
+          <tr style="font-size: 7.5pt;">
+            <th colspan="4">1</th>
+            <th>2</th>
+            <th>3</th><th>4</th><th>5</th><th>6</th><th>7 = (3+4+5+6)</th>
+            <th>8</th><th>9</th><th>10</th><th>11</th><th>12 = (8+9+10+11)</th>
+          </tr>
+        `;
+        tableRows = lampiran5Rows
+          .map(
+            (r) => `
+          <tr style="font-weight: ${r.isFungsiHeader ? "bold" : "normal"}; font-size: 7.5pt;">
+            <td style="width: 18px; text-align: center;">${escapeHtml(r.kdFungsi)}</td>
+            <td style="width: 20px; text-align: center;">${escapeHtml(r.kdSubFungsi)}</td>
+            <td style="width: 18px; text-align: center;">${escapeHtml(r.kdUrusan)}</td>
+            <td style="width: 22px; text-align: center;">${escapeHtml(r.kdBidang)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.operasi)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.btt)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.transfer)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlah)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.operasiPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modalPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.bttPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.transferPerubahan)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlahPerubahan)}</td>
+          </tr>
+        `
+          )
+          .join("");
+        tableRows += `
+          <tr style="font-weight: bold; font-size: 7.5pt;">
+            <td colspan="4"></td>
+            <td style="text-align: center;">JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.op)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.mod)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.btt)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.trf)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.jml)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.opU)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.modU)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.bttU)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.trfU)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.jmlU)}</td>
+          </tr>
+        `;
+      } else {
+        tableHeaders = `
+          <tr>
+            <th rowspan="2" colspan="4" style="width: 105px;">KODE</th>
+            <th rowspan="2">URAIAN</th>
+            <th colspan="4">KELOMPOK BELANJA</th>
+            <th rowspan="2" style="width: 120px;">JUMLAH</th>
+          </tr>
+          <tr>
+            <th style="width: 115px;">OPERASI</th>
+            <th style="width: 115px;">MODAL</th>
+            <th style="width: 105px;">TIDAK<br/>TERDUGA</th>
+            <th style="width: 115px;">TRANSFER</th>
+          </tr>
+          <tr style="font-size: 8.5pt;">
+            <th colspan="4">1</th>
+            <th>2</th>
+            <th>3</th>
+            <th>4</th>
+            <th>5</th>
+            <th>6</th>
+            <th>7</th>
+          </tr>
+        `;
+        tableRows = lampiran5Rows
+          .map(
+            (r) => `
+          <tr style="font-weight: ${r.isFungsiHeader ? "bold" : "normal"};">
+            <td style="width: 24px; text-align: center;">${escapeHtml(r.kdFungsi)}</td>
+            <td style="width: 26px; text-align: center;">${escapeHtml(r.kdSubFungsi)}</td>
+            <td style="width: 24px; text-align: center;">${escapeHtml(r.kdUrusan)}</td>
+            <td style="width: 28px; text-align: center;">${escapeHtml(r.kdBidang)}</td>
+            <td>${escapeHtml(r.uraian)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.operasi)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.modal)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.btt)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.transfer)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(r.jumlah)}</td>
+          </tr>
+        `
+          )
+          .join("");
+        tableRows += `
+          <tr style="font-weight: bold;">
+            <td colspan="4"></td>
+            <td style="text-align: center;">JUMLAH</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.op)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.mod)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.btt)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.trf)}</td>
+            <td style="text-align: right;">${formatAngkaPerda(totals.jml)}</td>
+          </tr>
+        `;
+      }
     } else {
       // Format Rincian Lampiran III & Default
-      tableHeaders = `
+      tableHeaders = isPerubahan
+        ? `
+        <tr>
+          <th rowspan="2" style="width: 140px;">KODE REKENING</th>
+          <th rowspan="2">URAIAN</th>
+          <th colspan="2">JUMLAH (Rp)</th>
+          <th rowspan="2" style="width: 170px;">DASAR HUKUM</th>
+        </tr>
+        <tr>
+          <th style="width: 130px;">PENYUSUNAN</th>
+          <th style="width: 130px;">PERUBAHAN</th>
+        </tr>
+        <tr style="font-size: 8.5pt;">
+          <th>1</th>
+          <th>2</th>
+          <th>3</th>
+          <th>4</th>
+          <th>5</th>
+        </tr>
+      `
+        : `
         <tr>
           <th style="width: 140px;">KODE REKENING</th>
           <th>URAIAN</th>
           <th style="width: 170px;">JUMLAH (Rp)</th>
           <th style="width: 190px;">DASAR HUKUM</th>
         </tr>
-        <tr style="background: #f8fafc; font-size: 8.5pt;">
+        <tr style="font-size: 8.5pt;">
           <th>1</th>
           <th>2</th>
           <th>3</th>
@@ -869,12 +994,22 @@ export default function CetakDokumenAnggaranPage() {
       `;
       tableRows = drkaRows
         .slice(0, 500)
-        .map(
-          (r) => `
+        .map((r) =>
+          isPerubahan
+            ? `
         <tr>
-          <td style="font-family: monospace;">${r.kd_rek6}</td>
-          <td><strong>${r.nm_skpd}</strong><br/>${r.nm_rek6}</td>
-          <td style="text-align: right; font-family: monospace; font-weight: bold;">${formatAngkaTitik(Number(r.nilai_ubah) || Number(r.nilai) || 0)}</td>
+          <td>${escapeHtml(r.kd_rek6)}</td>
+          <td><strong>${escapeHtml(r.nm_skpd)}</strong><br/>${escapeHtml(r.nm_rek6)}</td>
+          <td style="text-align: right;">${formatAngkaPerda(getDrkaNilai(r, "PENYUSUNAN"))}</td>
+          <td style="text-align: right; font-weight: bold;">${formatAngkaPerda(getDrkaNilai(r, "PERUBAHAN"))}</td>
+          <td style="font-size: 8.5pt;">Peraturan Bupati tentang Penjabaran APBD-P TA ${tahun}</td>
+        </tr>
+      `
+            : `
+        <tr>
+          <td>${escapeHtml(r.kd_rek6)}</td>
+          <td><strong>${escapeHtml(r.nm_skpd)}</strong><br/>${escapeHtml(r.nm_rek6)}</td>
+          <td style="text-align: right; font-weight: bold;">${formatAngkaPerda(getDrkaNilai(r, "PENYUSUNAN"))}</td>
           <td style="font-size: 8.5pt;">Peraturan Bupati tentang Penjabaran APBD TA ${tahun}</td>
         </tr>
       `
@@ -890,61 +1025,78 @@ export default function CetakDokumenAnggaranPage() {
   <style>
     @page {
       size: ${pageSize};
-      margin: 12mm 14mm 12mm 14mm;
+      margin: 12mm 14mm 14mm 14mm;
     }
     body {
       font-family: "Times New Roman", Times, serif;
-      font-size: ${isLandscape ? "9pt" : "9.5pt"};
-      line-height: 1.28;
+      font-size: ${isLandscape ? "8.5pt" : "9.5pt"};
+      line-height: 1.25;
       color: #000;
       background: #fff;
       margin: 0;
       padding: 0;
     }
-    /* KOP KANAN ATAS PERSIS DOKUMEN PERDA 2025 */
+    /* KOP KANAN ATAS SESUAI CONTOH FOLDER PERDA */
     .top-meta-container {
       display: flex;
       justify-content: flex-end;
-      margin-bottom: 12px;
+      margin-bottom: 6px;
     }
-    .top-meta-box {
-      border: 1px solid #000;
-      padding: 4px 8px;
+    .top-meta-table {
       font-size: 8.5pt;
-      line-height: 1.35;
-      width: ${isLandscape ? "330px" : "300px"};
+      line-height: 1.3;
+      border-collapse: collapse;
+    }
+    .top-meta-table td {
+      border: none;
+      padding: 0 3px;
+      vertical-align: top;
+    }
+    .header-with-logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      min-height: 60px;
+      margin-bottom: 10px;
+    }
+    .header-logo {
+      position: absolute;
+      left: ${isLandscape ? "42px" : "18px"};
+      top: 0;
+      height: 58px;
+      width: auto;
     }
     .center-header {
       text-align: center;
-      margin-bottom: 12px;
+      padding: 0 ${isLandscape ? "110px" : "80px"};
     }
     .header-region {
       font-weight: bold;
       font-size: 11pt;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
     }
     .header-doc-title {
       font-weight: bold;
       font-size: 10.5pt;
       text-transform: uppercase;
-      margin-top: 3px;
+      margin-top: 2px;
       line-height: 1.25;
-      padding: 0 ${isLandscape ? "80px" : "30px"};
     }
     .header-year {
       font-weight: bold;
       font-size: 10.5pt;
-      margin-top: 3px;
+      margin-top: 2px;
     }
     table.perda-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 10px;
-      font-size: ${isLandscape ? "8.5pt" : "9pt"};
+      margin-top: 8px;
+      font-size: ${isLandscape ? "8pt" : "9pt"};
     }
     table.perda-table th, table.perda-table td {
       border: 1px solid #000;
-      padding: 3.5px 5px;
+      padding: 3px 5px;
       vertical-align: top;
     }
     table.perda-table thead th {
@@ -953,9 +1105,8 @@ export default function CetakDokumenAnggaranPage() {
       text-align: center;
       vertical-align: middle;
     }
-    /* TTD BUPATI TAPANULI SELATAN */
     .ttd-wrap {
-      margin-top: 24px;
+      margin-top: 20px;
       display: flex;
       justify-content: flex-end;
       page-break-inside: avoid;
@@ -965,23 +1116,45 @@ export default function CetakDokumenAnggaranPage() {
       text-align: center;
       font-size: 9.5pt;
     }
+    .perda-footer {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      font-style: italic;
+    }
   </style>
 </head>
 <body>
-  <!-- KOTAK KANAN ATAS FORMAT RESMI PERDA APBD TA. 2025 -->
+  <!-- KOP KANAN ATAS FORMAT RESMI PERDA -->
   <div class="top-meta-container">
-    <div class="top-meta-box">
-      <div><strong>${activeDocMeta.kodeRomawi} :</strong> Rancangan Peraturan Daerah</div>
-      <div><strong>Nomor :</strong> ${pejabatInfo.nomorPerda}</div>
-      <div><strong>Tanggal :</strong> ${pejabatInfo.tanggalPerda}</div>
-    </div>
+    <table class="top-meta-table">
+      <tr>
+        <td style="font-weight: bold; text-align: right;">${escapeHtml(activeDocMeta.kodeRomawi)}</td>
+        <td>:</td>
+        <td style="font-weight: bold;">PERATURAN DAERAH</td>
+      </tr>
+      <tr>
+        <td style="text-align: right;">Nomor</td>
+        <td>:</td>
+        <td>${escapeHtml(pejabatInfo.nomorPerda)}</td>
+      </tr>
+      <tr>
+        <td style="text-align: right;">Tanggal</td>
+        <td>:</td>
+        <td>${escapeHtml(pejabatInfo.tanggalPerda)}</td>
+      </tr>
+    </table>
   </div>
 
-  <!-- JUDUL DOKUMEN TENGAH -->
-  <div class="center-header">
-    <div class="header-region">KABUPATEN TAPANULI SELATAN</div>
-    <div class="header-doc-title">${activeDocMeta.subJudulPerda}</div>
-    <div class="header-year">TAHUN ANGGARAN ${tahun}</div>
+  <!-- LOGO & JUDUL DOKUMEN TENGAH -->
+  <div class="header-with-logo">
+    <img src="${logoUrl}" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    <div class="center-header">
+      <div class="header-region">PEMERINTAH ${escapeHtml(pejabatInfo.namaDaerah)}</div>
+      <div class="header-doc-title">${escapeHtml(activeDocMeta.subJudulPerda)}</div>
+      <div class="header-year">TAHUN ANGGARAN ${tahun}</div>
+    </div>
   </div>
 
   <!-- TABEL LAPORAN RESMI -->
@@ -994,13 +1167,17 @@ export default function CetakDokumenAnggaranPage() {
     </tbody>
   </table>
 
-  <!-- TANDA TANGAN BUPATI TAPANULI SELATAN PERSIS DOKUMEN PERDA APBD 2025 -->
+  <!-- TANDA TANGAN BUPATI -->
   <div class="ttd-wrap">
     <div class="ttd-box">
-      <div style="font-weight: bold;">${pejabatInfo.bupatiJabatan},</div>
-      <div style="height: 60px;"></div>
-      <div style="font-weight: bold;">${pejabatInfo.bupatiNama}</div>
+      <div style="font-weight: bold;">${escapeHtml(pejabatInfo.bupatiJabatan)},</div>
+      <div style="height: 58px;"></div>
+      <div style="font-weight: bold;">${escapeHtml(pejabatInfo.bupatiNama)}</div>
     </div>
+  </div>
+
+  <div class="perda-footer">
+    <span>Peraturan Daerah ${escapeHtml(activeDocMeta.kodeRomawi)} TA. ${tahun}</span>
   </div>
 </body>
 </html>`;
@@ -1041,13 +1218,7 @@ export default function CetakDokumenAnggaranPage() {
               <div>
                 <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
                   <span>Cetak Dokumen Anggaran (Perda APBD)</span>
-                  <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-red-100 text-[#88131A] border border-red-300">
-                    FORMAT RESMI PERDA APBD TA. 2025
-                  </span>
                 </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Format baku Lampiran I s/d XI Peraturan Daerah Kabupaten Tapanuli Selatan tentang APBD dalam satu tampilan terpadu.
-                </p>
               </div>
             </div>
           </div>
@@ -1055,9 +1226,36 @@ export default function CetakDokumenAnggaranPage() {
           {/* Kontrol Tahun, OPD, Refresh & Parameter TTD */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Tahun Anggaran Terkunci Sesuai Tahun Login */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50 text-xs font-bold text-amber-900">
-              <Lock className="w-3.5 h-3.5 text-amber-700" />
-              <span>TA. {tahun} (Terkunci Sesuai Tahun Login)</span>
+
+
+            {/* Pilihan Tahap: Penyusunan / Perubahan */}
+            <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-slate-100 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setTahap("PENYUSUNAN");
+                  setTablePage(1);
+                }}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${tahap === "PENYUSUNAN"
+                  ? "bg-[#5E0E14] text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                Penyusunan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTahap("PERUBAHAN");
+                  setTablePage(1);
+                }}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${tahap === "PERUBAHAN"
+                  ? "bg-[#5E0E14] text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
+              >
+                Perubahan
+              </button>
             </div>
 
             {/* Filter OPD */}
@@ -1164,20 +1362,18 @@ export default function CetakDokumenAnggaranPage() {
                   setSearchTable("");
                   setTablePage(1);
                 }}
-                className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
-                  isSelected
-                    ? "bg-white border-[#991B1B] shadow-md ring-2 ring-[#991B1B]/15"
-                    : "bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/80"
-                }`}
+                className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${isSelected
+                  ? "bg-white border-[#991B1B] shadow-md ring-2 ring-[#991B1B]/15"
+                  : "bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/80"
+                  }`}
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                        isSelected
-                          ? "bg-[#5E0E14] text-white"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${isSelected
+                        ? "bg-[#5E0E14] text-white"
+                        : "bg-slate-100 text-slate-700"
+                        }`}
                     >
                       <span>{doc.kodeRomawi}</span>
                     </span>
@@ -1204,9 +1400,8 @@ export default function CetakDokumenAnggaranPage() {
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-medium">
                   <span className="truncate">Perda APBD TA {tahun}</span>
                   <span
-                    className={`font-bold inline-flex items-center gap-0.5 ${
-                      isSelected ? "text-[#5E0E14]" : "text-slate-400"
-                    }`}
+                    className={`font-bold inline-flex items-center gap-0.5 ${isSelected ? "text-[#5E0E14]" : "text-slate-400"
+                      }`}
                   >
                     <span>Pilih</span>
                     <ChevronRight className="w-3 h-3" />
@@ -1275,101 +1470,373 @@ export default function CetakDokumenAnggaranPage() {
           ) : activeDocId === "1_RINGKASAN_APBD" ? (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#5E0E14] text-white">
-                  <th className="py-2.5 px-3 font-bold w-36">KODE</th>
-                  <th className="py-2.5 px-3 font-bold">URAIAN</th>
-                  <th className="py-2.5 px-3 font-bold text-right w-48">JUMLAH (Rp)</th>
-                  <th className="py-2.5 px-3 font-bold w-64">DASAR HUKUM</th>
-                </tr>
-                <tr className="bg-slate-100 text-slate-600 font-mono text-[10px]">
-                  <th className="py-1 px-3">1</th>
-                  <th className="py-1 px-3">2</th>
-                  <th className="py-1 px-3 text-right">3</th>
-                  <th className="py-1 px-3">4</th>
-                </tr>
+                {tahap === "PERUBAHAN" ? (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={2} className="py-2 px-3 font-bold w-28">NOMOR URUT</th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold">URAIAN</th>
+                      <th colSpan={2} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        JUMLAH
+                      </th>
+                      <th colSpan={2} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        Bertambah /(Berkurang)
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[11px]">
+                      <th className="py-1 px-3 text-right w-40">Sebelum Perubahan</th>
+                      <th className="py-1 px-3 text-right w-40">Setelah Perubahan</th>
+                      <th className="py-1 px-3 text-right w-40">Rp</th>
+                      <th className="py-1 px-3 text-right w-20">%</th>
+                    </tr>
+                    <tr className="bg-slate-100 text-slate-600 font-mono text-[10px]">
+                      <th className="py-1 px-3">1</th>
+                      <th className="py-1 px-3">2</th>
+                      <th className="py-1 px-3 text-right">3</th>
+                      <th className="py-1 px-3 text-right">4</th>
+                      <th className="py-1 px-3 text-right">5</th>
+                      <th className="py-1 px-3 text-right">6</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th className="py-2.5 px-3 font-bold w-36">NOMOR URUT</th>
+                      <th className="py-2.5 px-3 font-bold">URAIAN</th>
+                      <th className="py-2.5 px-3 font-bold text-right w-56">JUMLAH (Rp)</th>
+                    </tr>
+                    <tr className="bg-slate-100 text-slate-600 font-mono text-[10px]">
+                      <th className="py-1 px-3">1</th>
+                      <th className="py-1 px-3">2</th>
+                      <th className="py-1 px-3 text-right">3</th>
+                    </tr>
+                  </>
+                )}
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {paginatedRows.map((r: any) => (
-                  <tr
-                    key={r.kode}
-                    className={`hover:bg-amber-50/40 transition-colors ${
-                      r.level === 1
+                {paginatedRows.map((r: any) => {
+                  if (r.level === "spacer") {
+                    return (
+                      <tr key={r.key} className="bg-slate-50/40">
+                        <td colSpan={tahap === "PERUBAHAN" ? 6 : 3} className="py-1.5">&nbsp;</td>
+                      </tr>
+                    );
+                  }
+                  const hasVal = r.jumlah !== null && r.jumlahPerubahan !== null;
+                  const sebelum = r.jumlah || 0;
+                  const setelah = r.jumlahPerubahan || 0;
+                  const selisih = setelah - sebelum;
+                  const persen =
+                    sebelum !== 0
+                      ? (selisih / Math.abs(sebelum)) * 100
+                      : setelah !== 0
+                        ? 100
+                        : 0;
+                  return (
+                    <tr
+                      key={r.key}
+                      className={`hover:bg-amber-50/40 transition-colors ${r.level === 1 || r.level === "total"
                         ? "bg-slate-100 font-extrabold text-slate-900"
                         : r.level === 2
-                        ? "font-bold text-slate-800"
-                        : "text-slate-700"
-                    }`}
-                  >
-                    <td className="py-2.5 px-3 font-mono">{r.kode}</td>
-                    <td
-                      className="py-2.5 px-3"
-                      style={{
-                        paddingLeft:
-                          r.level === 1 ? "12px" : r.level === 2 ? "24px" : "36px",
-                      }}
+                          ? "font-bold text-slate-800"
+                          : "text-slate-700"
+                        }`}
                     >
-                      {r.uraian}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#5E0E14]">
-                      {formatRupiah(r.jumlah)}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 text-[11px]">
-                      {r.dasarHukum || "-"}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="py-2 px-3 font-mono">{r.kode}</td>
+                      <td className="py-2 px-3">{r.uraian}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-700">
+                        {r.jumlah === null ? "" : formatAngkaPerda(sebelum)}
+                      </td>
+                      {tahap === "PERUBAHAN" && (
+                        <>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-[#5E0E14]">
+                            {!hasVal ? "" : formatAngkaPerda(setelah)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-slate-800">
+                            {!hasVal ? "" : formatAngkaPerda(selisih)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-slate-700">
+                            {!hasVal ? "" : formatAngkaPerda(persen)}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : activeDocId === "2_RINGKASAN_URUSAN_ORGANISASI" ? (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#5E0E14] text-white">
-                  <th rowSpan={2} className="py-2 px-3 font-bold w-36">Kode</th>
-                  <th rowSpan={2} className="py-2 px-3 font-bold">Urusan Pemerintah Daerah / Organisasi</th>
-                  <th rowSpan={2} className="py-2 px-3 font-bold text-right">Pendapatan</th>
-                  <th colSpan={4} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
-                    Belanja (Operasi / Modal / BTT / Transfer)
-                  </th>
-                  <th rowSpan={2} className="py-2 px-3 font-bold text-right">Jumlah Belanja</th>
-                  <th rowSpan={2} className="py-2 px-3 font-bold text-right">Surplus / (Defisit)</th>
-                </tr>
-                <tr className="bg-[#5E0E14] text-white text-[11px]">
-                  <th className="py-1 px-2 text-right">Operasi</th>
-                  <th className="py-1 px-2 text-right">Modal</th>
-                  <th className="py-1 px-2 text-right">Tidak Terduga</th>
-                  <th className="py-1 px-2 text-right">Transfer</th>
-                </tr>
+                {tahap === "PERUBAHAN" ? (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={3} className="py-2 px-3 font-bold w-28">KODE</th>
+                      <th rowSpan={3} className="py-2 px-3 font-bold">URAIAN</th>
+                      <th colSpan={2} className="py-1.5 px-2 font-bold text-center border-b border-white/20">
+                        PENDAPATAN
+                      </th>
+                      <th colSpan={6} className="py-1.5 px-2 font-bold text-center border-b border-white/20">
+                        BELANJA (Rp)
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th rowSpan={2} className="py-1 px-2 text-center border-r border-white/10">Penyusunan</th>
+                      <th rowSpan={2} className="py-1 px-2 text-center border-r border-white/20">Perubahan</th>
+                      <th colSpan={3} className="py-1 px-2 text-center border-b border-white/20 border-r border-white/20">Penyusunan</th>
+                      <th colSpan={3} className="py-1 px-2 text-center border-b border-white/20">Perubahan</th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th className="py-1 px-2 text-right">BELANJA TIDAK LANGSUNG</th>
+                      <th className="py-1 px-2 text-right">BELANJA LANGSUNG</th>
+                      <th className="py-1 px-2 text-right border-r border-white/20">JUMLAH</th>
+                      <th className="py-1 px-2 text-right">BELANJA TIDAK LANGSUNG</th>
+                      <th className="py-1 px-2 text-right">BELANJA LANGSUNG</th>
+                      <th className="py-1 px-2 text-right">JUMLAH</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={2} className="py-2 px-3 font-bold w-36">KODE</th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold">URAIAN</th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold text-right">PENDAPATAN (Rp)</th>
+                      <th colSpan={3} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        BELANJA (Rp)
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[11px]">
+                      <th className="py-1 px-2 text-right">BELANJA TIDAK LANGSUNG</th>
+                      <th className="py-1 px-2 text-right">BELANJA LANGSUNG</th>
+                      <th className="py-1 px-2 text-right">JUMLAH</th>
+                    </tr>
+                  </>
+                )}
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {paginatedRows.map((r: any) => (
-                  <tr key={r.kd_skpd} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#5E0E14]">
-                      {r.kd_skpd}
+                  <tr
+                    key={r.key}
+                    className={`hover:bg-slate-50 ${r.level <= 2 ? "bg-slate-50 font-extrabold text-slate-900" : "text-slate-700"
+                      }`}
+                  >
+                    <td className="py-2 px-3 font-mono text-[#5E0E14]">{r.kode}</td>
+                    <td className="py-2 px-3">{r.uraian}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.pendapatan)}</td>
+                    {tahap === "PERUBAHAN" && (
+                      <td className="py-2 px-2 text-right font-mono font-bold text-[#5E0E14]">
+                        {formatAngkaPerda(r.pendapatanPerubahan)}
+                      </td>
+                    )}
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.belanjaTidakLangsung)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.belanjaLangsung)}</td>
+                    <td className="py-2 px-2 text-right font-mono font-bold text-emerald-800">
+                      {formatAngkaPerda(r.jumlahBelanja)}
                     </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">
-                      {r.nm_skpd}
+                    {tahap === "PERUBAHAN" && (
+                      <>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.belanjaTidakLangsungPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.belanjaLangsungPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono font-bold text-[#5E0E14]">
+                          {formatAngkaPerda(r.jumlahBelanjaPerubahan)}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : activeDocId === "4_REKAP_PROGRAM_KEGIATAN" ? (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                {tahap === "PERUBAHAN" ? (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={3} className="py-2 px-3 font-bold w-40">KODE</th>
+                      <th rowSpan={3} className="py-2 px-3 font-bold">
+                        URAIAN, URUSAN, ORGANISASI PROGRAM DAN KEGIATAN
+                      </th>
+                      <th colSpan={8} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        BELANJA LANGSUNG (Rp)
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th colSpan={4} className="py-1 px-2 text-center border-b border-white/20 border-r border-white/20">Penyusunan</th>
+                      <th colSpan={4} className="py-1 px-2 text-center border-b border-white/20">Perubahan</th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th className="py-1 px-2 text-right">BELANJA PEGAWAI</th>
+                      <th className="py-1 px-2 text-right">BELANJA BARANG DAN JASA</th>
+                      <th className="py-1 px-2 text-right">BELANJA MODAL</th>
+                      <th className="py-1 px-2 text-right border-r border-white/20">JUMLAH</th>
+                      <th className="py-1 px-2 text-right">BELANJA PEGAWAI</th>
+                      <th className="py-1 px-2 text-right">BELANJA BARANG DAN JASA</th>
+                      <th className="py-1 px-2 text-right">BELANJA MODAL</th>
+                      <th className="py-1 px-2 text-right">JUMLAH</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={2} className="py-2 px-3 font-bold w-48">KODE</th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold">
+                        URAIAN, URUSAN, ORGANISASI PROGRAM DAN KEGIATAN
+                      </th>
+                      <th colSpan={4} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        BELANJA LANGSUNG (Rp)
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[11px]">
+                      <th className="py-1 px-2 text-right">BELANJA PEGAWAI</th>
+                      <th className="py-1 px-2 text-right">BELANJA BARANG DAN JASA</th>
+                      <th className="py-1 px-2 text-right">BELANJA MODAL</th>
+                      <th className="py-1 px-2 text-right">JUMLAH</th>
+                    </tr>
+                  </>
+                )}
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {paginatedRows.map((r: any) => (
+                  <tr
+                    key={r.key}
+                    className={`hover:bg-slate-50 ${r.level <= 4 ? "bg-slate-50 font-extrabold text-slate-900" : "text-slate-700"
+                      }`}
+                  >
+                    <td className="py-2 px-3 font-mono text-[#5E0E14]">{r.kode}</td>
+                    <td className="py-2 px-3">{r.uraian}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.pegawai)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.barangJasa)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.modal)}</td>
+                    <td className="py-2 px-2 text-right font-mono font-bold text-emerald-800">
+                      {formatAngkaPerda(r.jumlah)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
-                      {formatRupiah(r.pendapatan)}
+                    {tahap === "PERUBAHAN" && (
+                      <>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.pegawaiPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.barangJasaPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.modalPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono font-bold text-[#5E0E14]">
+                          {formatAngkaPerda(r.jumlahPerubahan)}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : activeDocId === "5_KESELARASAN_FUNGSI" ? (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                {tahap === "PERUBAHAN" ? (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={3} colSpan={4} className="py-2 px-2 font-bold text-center w-24">
+                        KODE
+                      </th>
+                      <th rowSpan={3} className="py-2 px-3 font-bold">URAIAN</th>
+                      <th colSpan={10} className="py-1.5 px-2 font-bold text-center border-b border-white/20">
+                        KELOMPOK BELANJA
+                      </th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th colSpan={5} className="py-1 px-2 text-center border-b border-white/20 border-r border-white/20">Penyusunan</th>
+                      <th colSpan={5} className="py-1 px-2 text-center border-b border-white/20">Perubahan</th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[10px]">
+                      <th className="py-1 px-2 text-right">OPERASI</th>
+                      <th className="py-1 px-2 text-right">MODAL</th>
+                      <th className="py-1 px-2 text-right">TIDAK TERDUGA</th>
+                      <th className="py-1 px-2 text-right">TRANSFER</th>
+                      <th className="py-1 px-2 text-right border-r border-white/20">JUMLAH</th>
+                      <th className="py-1 px-2 text-right">OPERASI</th>
+                      <th className="py-1 px-2 text-right">MODAL</th>
+                      <th className="py-1 px-2 text-right">TIDAK TERDUGA</th>
+                      <th className="py-1 px-2 text-right">TRANSFER</th>
+                      <th className="py-1 px-2 text-right">JUMLAH</th>
+                    </tr>
+                    <tr className="bg-slate-100 text-slate-600 font-mono text-[10px]">
+                      <th colSpan={4} className="py-1 px-2 text-center">1</th>
+                      <th className="py-1 px-3">2</th>
+                      <th className="py-1 px-2 text-right">3</th>
+                      <th className="py-1 px-2 text-right">4</th>
+                      <th className="py-1 px-2 text-right">5</th>
+                      <th className="py-1 px-2 text-right">6</th>
+                      <th className="py-1 px-2 text-right">7=(3+4+5+6)</th>
+                      <th className="py-1 px-2 text-right">8</th>
+                      <th className="py-1 px-2 text-right">9</th>
+                      <th className="py-1 px-2 text-right">10</th>
+                      <th className="py-1 px-2 text-right">11</th>
+                      <th className="py-1 px-2 text-right">12=(8+9+10+11)</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr className="bg-[#5E0E14] text-white">
+                      <th rowSpan={2} colSpan={4} className="py-2 px-2 font-bold text-center w-28">
+                        KODE
+                      </th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold">URAIAN</th>
+                      <th colSpan={4} className="py-1.5 px-3 font-bold text-center border-b border-white/20">
+                        KELOMPOK BELANJA
+                      </th>
+                      <th rowSpan={2} className="py-2 px-3 font-bold text-right">JUMLAH</th>
+                    </tr>
+                    <tr className="bg-[#5E0E14] text-white text-[11px]">
+                      <th className="py-1 px-2 text-right">OPERASI</th>
+                      <th className="py-1 px-2 text-right">MODAL</th>
+                      <th className="py-1 px-2 text-right">TIDAK TERDUGA</th>
+                      <th className="py-1 px-2 text-right">TRANSFER</th>
+                    </tr>
+                  </>
+                )}
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {paginatedRows.map((r: any) => (
+                  <tr
+                    key={r.key}
+                    className={`hover:bg-slate-50 ${r.isFungsiHeader ? "bg-slate-100 font-extrabold text-slate-900" : "text-slate-700"
+                      }`}
+                  >
+                    <td className="py-2 px-1.5 text-center font-mono">{r.kdFungsi}</td>
+                    <td className="py-2 px-1.5 text-center font-mono">{r.kdSubFungsi}</td>
+                    <td className="py-2 px-1.5 text-center font-mono">{r.kdUrusan}</td>
+                    <td className="py-2 px-1.5 text-center font-mono">{r.kdBidang}</td>
+                    <td className="py-2 px-3">{r.uraian}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.operasi)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.modal)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.btt)}</td>
+                    <td className="py-2 px-2 text-right font-mono">{formatAngkaPerda(r.transfer)}</td>
+                    <td className="py-2 px-2 text-right font-mono font-bold text-emerald-800">
+                      {formatAngkaPerda(r.jumlah)}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono">
-                      {formatRupiah(r.operasi)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-mono">
-                      {formatRupiah(r.modal)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-mono">
-                      {formatRupiah(r.btt)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-mono">
-                      {formatRupiah(r.transfer)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-800">
-                      {formatRupiah(r.totalBelanja)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold">
-                      {formatRupiah(r.surplus)}
-                    </td>
+                    {tahap === "PERUBAHAN" && (
+                      <>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.operasiPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.modalPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.bttPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono text-[#5E0E14]">
+                          {formatAngkaPerda(r.transferPerubahan)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono font-bold text-[#5E0E14]">
+                          {formatAngkaPerda(r.jumlahPerubahan)}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -1382,7 +1849,14 @@ export default function CetakDokumenAnggaranPage() {
                   <th className="py-2.5 px-3 font-bold w-36">Kode Rekening</th>
                   <th className="py-2.5 px-3 font-bold">Uraian Dokumen</th>
                   <th className="py-2.5 px-3 font-bold">Perangkat Daerah (SKPD)</th>
-                  <th className="py-2.5 px-3 font-bold text-right w-44">Jumlah Anggaran</th>
+                  {tahap === "PERUBAHAN" ? (
+                    <>
+                      <th className="py-2.5 px-3 font-bold text-right w-40">Penyusunan</th>
+                      <th className="py-2.5 px-3 font-bold text-right w-40">Perubahan</th>
+                    </>
+                  ) : (
+                    <th className="py-2.5 px-3 font-bold text-right w-44">Jumlah Anggaran</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -1397,9 +1871,24 @@ export default function CetakDokumenAnggaranPage() {
                     <td className="py-2.5 px-3 text-slate-600">
                       [{r.kd_skpd}] {r.nm_skpd}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-800">
-                      {formatRupiah(r.total || r.nilai_ubah || r.nilai || 0)}
-                    </td>
+                    {tahap === "PERUBAHAN" ? (
+                      <>
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                          {formatAngkaPerda(getDrkaNilai(r, "PENYUSUNAN"))}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-extrabold text-[#5E0E14]">
+                          {formatAngkaPerda(getDrkaNilai(r, "PERUBAHAN"))}
+                        </td>
+                      </>
+                    ) : (
+                      <td className="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-800">
+                        {formatRupiah(
+                          r.total !== undefined
+                            ? r.total
+                            : getDrkaNilai(r, "PENYUSUNAN")
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -1438,7 +1927,7 @@ export default function CetakDokumenAnggaranPage() {
                     {activeDocMeta.kodeRomawi} : {activeDocMeta.judul}
                   </h3>
                   <p className="text-[11px] text-amber-100">
-                    Format Resmi Perda APBD TA {tahun} • Kertas A4 {activeDocMeta.orientasi.toUpperCase()}
+                    Format Resmi Perda APBD TA {tahun} ({tahap === "PERUBAHAN" ? "Perubahan" : "Penyusunan"}) • Kertas A4 {activeDocMeta.orientasi.toUpperCase()}
                   </p>
                 </div>
               </div>
@@ -1475,21 +1964,19 @@ export default function CetakDokumenAnggaranPage() {
             {/* Kanvas Kertas A4 Simulasi Print */}
             <div className="flex-1 bg-slate-800/95 overflow-auto p-4 sm:p-6 flex justify-center items-start">
               <div
-                className={`bg-white shadow-2xl rounded-xs overflow-hidden border border-slate-400 ${
-                  activeDocMeta.orientasi === "portrait"
-                    ? "w-full max-w-[820px] min-h-[1080px]"
-                    : "w-full max-w-[1120px] min-h-[790px]"
-                }`}
+                className={`bg-white shadow-2xl rounded-xs overflow-hidden border border-slate-400 ${activeDocMeta.orientasi === "portrait"
+                  ? "w-full max-w-[820px] min-h-[1080px]"
+                  : "w-full max-w-[1120px] min-h-[790px]"
+                  }`}
               >
                 <iframe
                   ref={printIframeRef}
                   title={activeDocMeta.judul}
                   srcDoc={generatePerda2025ReportHtml()}
-                  className={`w-full border-0 ${
-                    activeDocMeta.orientasi === "portrait"
-                      ? "h-[1080px]"
-                      : "h-[790px]"
-                  }`}
+                  className={`w-full border-0 ${activeDocMeta.orientasi === "portrait"
+                    ? "h-[1080px]"
+                    : "h-[790px]"
+                    }`}
                 />
               </div>
             </div>
