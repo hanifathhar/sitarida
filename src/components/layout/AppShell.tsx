@@ -1975,12 +1975,6 @@ export default function AppShell({
 
           {/* Kanan Header */}
           <div className="flex items-center gap-4">
-            <div className="relative cursor-pointer">
-              <Bell className="w-5 h-5 text-white" />
-              <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 text-[#5E0E14] font-black text-[10px] flex items-center justify-center shadow">
-                2
-              </span>
-            </div>
 
             <div className="text-right leading-tight">
               <div className="text-xs sm:text-sm font-extrabold text-white flex items-center justify-end gap-1.5">
@@ -2010,16 +2004,6 @@ export default function AppShell({
               className="w-9 h-9 rounded-full bg-white text-[#88131A] hover:bg-amber-50 flex items-center justify-center shadow-sm shrink-0 cursor-pointer transition"
             >
               <UserCircle2 className="w-7 h-7" />
-            </button>
-            <button
-              type="button"
-              suppressHydrationWarning
-              onClick={openChangePasswordModal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#6B1016] hover:bg-[#5E0E14] border border-red-300/30 text-[11px] font-bold text-white transition cursor-pointer"
-              title="Ganti Password Akun"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-amber-300" />
-              <span>Ganti Password</span>
             </button>
           </div>
         </header>

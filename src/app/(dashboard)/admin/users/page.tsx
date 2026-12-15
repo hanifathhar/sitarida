@@ -13,6 +13,7 @@ import {
   GitBranch,
   ShieldCheck,
   Layers,
+  Eye,
 } from "lucide-react";
 import { formatTanggal } from "@/lib/utils";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -149,6 +150,7 @@ export default function UsersPage() {
   // Modal Form (Tambah & Edit)
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<UserItem | null>(null);
+  const [detailUser, setDetailUser] = useState<UserItem | null>(null);
   const [form, setForm] = useState<{
     username: string;
     email: string;
@@ -607,11 +609,10 @@ export default function UsersPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-[#5E0E14] text-white text-xs uppercase tracking-wider">
               <tr>
+                <th className="px-4 py-3 font-semibold text-center w-14">No</th>
                 <th className="px-4 py-3 font-semibold">Pegawai & NIP</th>
                 <th className="px-4 py-3 font-semibold">Username & Email</th>
-                <th className="px-4 py-3 font-semibold">
-                  Daftar Peran & Cakupan OPD / Unit Kerja
-                </th>
+                <th className="px-4 py-3 font-semibold">Peran &amp; Akses</th>
                 <th className="px-4 py-3 font-semibold text-center w-28">Status</th>
                 <th className="px-4 py-3 font-semibold text-center w-32">Aksi</th>
               </tr>
@@ -619,35 +620,31 @@ export default function UsersPage() {
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                     Memuat data Pengguna...
                   </td>
                 </tr>
               ) : paginatedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                     Belum ada data Pengguna ditemukan.
                   </td>
                 </tr>
               ) : (
-                paginatedUsers.map((u) => {
+                paginatedUsers.map((u, idx) => {
                   const assignments = getEffectiveAssignments(u);
+                  const rowNo = (page - 1) * limit + idx + 1;
                   return (
-                    <tr key={u.id} className="hover:bg-red-50/30 transition align-top">
+                    <tr key={u.id} className="hover:bg-red-50/30 transition align-middle">
+                      <td className="px-4 py-3 text-center font-mono text-xs font-bold text-slate-500">
+                        {rowNo}
+                      </td>
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900">{u.namaLengkap}</div>
                         {u.nip && (
                           <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
                             NIP. {u.nip}
                           </span>
-                        )}
-                        {assignments.length > 1 && (
-                          <div className="mt-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-50 text-[#991B1B] border border-red-200 text-[10px] font-extrabold">
-                              <Layers className="w-3 h-3" />
-                              {assignments.length} Peran Aktif
-                            </span>
-                          </div>
                         )}
                       </td>
 
@@ -659,76 +656,20 @@ export default function UsersPage() {
                       </td>
 
                       <td className="px-4 py-3">
-                        <div className="space-y-2">
-                          {assignments.map((a, idx) => {
-                            const lv = getAssignmentLevel(a);
-                            return (
-                              <div
-                                key={a.id || idx}
-                                className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                              >
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    {assignments.length > 1 && (
-                                      <span className="px-1.5 py-0.5 rounded bg-[#5E0E14] text-white text-[10px] font-bold">
-                                        Peran {idx + 1}
-                                      </span>
-                                    )}
-                                    <span className="px-2 py-0.5 rounded bg-white text-slate-800 border border-slate-300 text-xs font-extrabold">
-                                      {a.role?.nama}
-                                    </span>
-                                    {a.jabatan && (
-                                      <span className="text-[11px] text-slate-500 italic">
-                                        ({a.jabatan})
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="text-xs">
-                                    {lv === "LINTAS_OPD" ? (
-                                      <span className="font-semibold text-emerald-800">
-                                        Seluruh Perangkat Daerah & Unit Kerja (Lintas OPD)
-                                      </span>
-                                    ) : (
-                                      <div>
-                                        <span className="font-mono text-[#991B1B] font-bold mr-1">
-                                          [{a.opd?.kd_skpd}]
-                                        </span>
-                                        <span className="font-semibold text-slate-800">
-                                          {a.opd?.nm_skpd}
-                                        </span>
-                                        {lv === "UNIT" && a.unitKerja && (
-                                          <div className="text-[11px] text-amber-900 font-semibold mt-0.5">
-                                            Sub-Unit: [{a.unitKerja.kd_unit}]{" "}
-                                            {a.unitKerja.nm_unit}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="shrink-0">
-                                  {lv === "OPD" ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-red-50 text-[#991B1B] border border-red-200">
-                                      <Building2 className="w-3 h-3" />
-                                      LEVEL OPD
-                                    </span>
-                                  ) : lv === "UNIT" ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
-                                      <GitBranch className="w-3 h-3" />
-                                      LEVEL UNIT
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                      <ShieldCheck className="w-3 h-3" />
-                                      LINTAS OPD
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
+                        <div className="inline-flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 text-[#991B1B] border border-red-200 text-xs font-extrabold">
+                            <Layers className="w-3.5 h-3.5" />
+                            <span>{assignments.length} Peran</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDetailUser(u)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition cursor-pointer"
+                            title="Lihat Detail Peran & Cakupan OPD / Unit"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Lihat Peran</span>
+                          </button>
                         </div>
                       </td>
 
@@ -1157,6 +1098,132 @@ export default function UsersPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Detail / Lihat Peran Pengguna */}
+      {detailUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
+            <div className="bg-[#5E0E14] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-amber-300" />
+                  <span>Detail Peran &amp; Penugasan</span>
+                </h3>
+                <p className="text-[11px] text-amber-100 mt-0.5">
+                  {detailUser.namaLengkap} (@{detailUser.username})
+                  {detailUser.nip ? ` • NIP. ${detailUser.nip}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                className="text-white/80 hover:text-white text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+              {getEffectiveAssignments(detailUser).map((a, idx, arr) => {
+                const lv = getAssignmentLevel(a);
+                return (
+                  <div
+                    key={a.id || idx}
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {arr.length > 1 && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#5E0E14] text-white text-[10px] font-bold">
+                            Peran {idx + 1}
+                          </span>
+                        )}
+                        <span className="px-2.5 py-0.5 rounded bg-white text-slate-900 border border-slate-300 text-xs font-extrabold">
+                          {a.role?.nama}
+                        </span>
+                        {a.isPrimary && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            Utama
+                          </span>
+                        )}
+                        {a.jabatan && (
+                          <span className="text-[11px] text-slate-500 italic">
+                            ({a.jabatan})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs">
+                        {lv === "LINTAS_OPD" ? (
+                          <span className="font-semibold text-emerald-800">
+                            Seluruh Perangkat Daerah &amp; Unit Kerja (Lintas OPD)
+                          </span>
+                        ) : (
+                          <div>
+                            <span className="font-mono text-[#991B1B] font-bold mr-1">
+                              [{a.opd?.kd_skpd}]
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {a.opd?.nm_skpd}
+                            </span>
+                            {lv === "UNIT" && a.unitKerja && (
+                              <div className="text-[11px] text-amber-900 font-semibold mt-0.5">
+                                Sub-Unit: [{a.unitKerja.kd_unit}]{" "}
+                                {a.unitKerja.nm_unit}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {lv === "OPD" ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-red-50 text-[#991B1B] border border-red-200">
+                          <Building2 className="w-3 h-3" />
+                          LEVEL OPD
+                        </span>
+                      ) : lv === "UNIT" ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
+                          <GitBranch className="w-3 h-3" />
+                          LEVEL UNIT
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <ShieldCheck className="w-3 h-3" />
+                          LINTAS OPD
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailUser;
+                  setDetailUser(null);
+                  openEdit(target);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Pengguna &amp; Peran</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                className="px-4 py-1.5 rounded-lg bg-[#5E0E14] hover:bg-[#46090E] text-white text-xs font-bold cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
