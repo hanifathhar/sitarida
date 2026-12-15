@@ -54,10 +54,27 @@ export async function getDokumenAnggaranData(params: DokumenAnggaranParams) {
 
   const selectedOpd = opdId ? opds.find((o) => o.id === opdId) : null;
 
-  // 2. Ambil master urusan
-  const urusanList = await prisma.msUrusan.findMany({
-    orderBy: { kd_urusan2: "asc" },
-  });
+  // 2. Ambil master urusan, master rekening (level 1-5), dan sumber dana
+  const [urusanList, rek1List, rek2List, rek3List, rek4List, rek5List, sumdanList] =
+    await Promise.all([
+      prisma.msUrusan.findMany({ orderBy: { kd_urusan2: "asc" } }),
+      prisma.msRek1.findMany({ select: { kd_rek1: true, nm_rek1: true } }),
+      prisma.msRek2.findMany({ select: { kd_rek2: true, nm_rek2: true } }),
+      prisma.msRek3.findMany({ select: { kd_rek3: true, nm_rek3: true } }),
+      prisma.msRek4.findMany({ select: { kd_rek4: true, nm_rek4: true } }),
+      prisma.msRek5.findMany({ select: { kd_rek5: true, nm_rek5: true } }),
+      prisma.sumberDana.findMany({ select: { kd_sumdan: true, nm_sumdan: true } }),
+    ]);
+
+  const rekeningNames: Record<string, string> = {};
+  for (const r of rek1List) rekeningNames[r.kd_rek1] = r.nm_rek1;
+  for (const r of rek2List) rekeningNames[r.kd_rek2] = r.nm_rek2;
+  for (const r of rek3List) rekeningNames[r.kd_rek3] = r.nm_rek3;
+  for (const r of rek4List) rekeningNames[r.kd_rek4] = r.nm_rek4;
+  for (const r of rek5List) rekeningNames[r.kd_rek5] = r.nm_rek5;
+
+  const sumberDanaMap: Record<string, string> = {};
+  for (const s of sumdanList) sumberDanaMap[s.kd_sumdan] = s.nm_sumdan;
 
   // 3. Ambil data trdrka (Rekening Belanja RKA)
   const drkaWhere: any = {
@@ -307,6 +324,8 @@ export async function getDokumenAnggaranData(params: DokumenAnggaranParams) {
           : Number(t.totalAnggaran) || 0,
     })),
     urusanList,
+    rekeningNames,
+    sumberDanaMap,
   };
 }
 

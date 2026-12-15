@@ -1,4 +1,4 @@
-// Helper builder untuk Lampiran I, II, IV, dan V Perda APBD sesuai contoh folder PERDA
+﻿// Helper builder untuk Lampiran I, II, IV, dan V Perda APBD sesuai contoh folder PERDA
 
 export interface PerdaOpdItem {
   id: string;
@@ -435,6 +435,552 @@ export function buildLampiran2Rows(
 }
 
 // =========================================================================
+// LAMPIRAN III: RINCIAN APBD PER OPD (SESUAI Lampiran III Perbup.pdf)
+// =========================================================================
+export interface PerdaDpoRow {
+  kd_skpd: string;
+  kd_sub_kegiatan: string;
+  kd_rek6: string;
+  kd_sumdan?: string | null;
+  catatan?: string | null;
+  catatan_ubah?: string | null;
+}
+
+export interface Lampiran3Row {
+  key: string;
+  codes: string[]; // 12 sub-kolom kode rekening
+  uraian: string;
+  isBold: boolean;
+  isSummary?: boolean;
+  isSpacer?: boolean;
+  sebelum: number | null;
+  setelah: number | null;
+  selisih: number | null;
+  penjelasan: string;
+  keterangan: string;
+}
+
+export interface Lampiran3Result {
+  urusanLabel: string;
+  organisasiLabel: string;
+  rows: Lampiran3Row[];
+}
+
+function splitProgKegSub(kd_urusan2: string, kd_program: string, kd_kegiatan: string, kd_sub_kegiatan: string) {
+  let prog = (kd_program || "").trim();
+  if (prog.startsWith(`${kd_urusan2}.`)) prog = prog.slice(kd_urusan2.length + 1);
+  else if (prog.includes(".")) prog = prog.split(".").pop() || prog;
+
+  let keg = (kd_kegiatan || "").trim();
+  if (kd_program && keg.startsWith(`${kd_program}.`)) {
+    keg = keg.slice(kd_program.length + 1);
+  } else {
+    const parts = keg.split(".");
+    if (parts.length >= 2) keg = parts.slice(-2).join(".");
+  }
+
+  let sub = (kd_sub_kegiatan || "").trim();
+  if (kd_kegiatan && sub.startsWith(`${kd_kegiatan}.`)) {
+    sub = sub.slice(kd_kegiatan.length + 1);
+  } else if (sub.includes(".")) {
+    sub = sub.split(".").pop() || sub;
+  }
+
+  return { prog: prog || "00", keg: keg || "0.00", sub: sub || "00" };
+}
+
+function make12Codes(
+  u1: string,
+  u2: string,
+  orgCode: string,
+  prog: string,
+  keg: string,
+  sub: string,
+  rekParts: string[]
+): string[] {
+  const bidang = u2.includes(".") ? u2.split(".")[1] : u2;
+  const paddedRek = [
+    rekParts[0] || "",
+    rekParts[1] || "",
+    rekParts[2] || "",
+    rekParts[3] || "",
+    rekParts[4] || "",
+    rekParts[5] || "",
+  ];
+  return [u1, bidang, orgCode, prog, keg, sub, ...paddedRek];
+}
+
+export function buildLampiran3Data(
+  opd: PerdaOpdItem | null | undefined,
+  drkaRows: PerdaDrkaRow[],
+  dpoRows: PerdaDpoRow[],
+  urusanList: PerdaUrusanItem[],
+  rekeningNames: Record<string, string>,
+  sumberDanaMap: Record<string, string>,
+  tahap: TahapAnggaran
+): Lampiran3Result {
+  if (!opd) {
+    return {
+      urusanLabel: "-",
+      organisasiLabel: "-",
+      rows: [],
+    };
+  }
+
+  const { u2Map } = buildUrusanLookup(urusanList);
+  const opdMap = new Map([[opd.kd_skpd, opd]]);
+  const primaryUrusan = resolveBidangUrusan({ kd_skpd: opd.kd_skpd }, opdMap);
+  const urusanName = u2Map.get(primaryUrusan.kd_urusan2) || opd.nm_urusan || "";
+  const urusanLabel = `${primaryUrusan.kd_urusan2} - ${urusanName}`;
+  const organisasiLabel = `${opd.kd_skpd} - ${opd.nm_skpd}`;
+  const orgCode = `${opd.kd_skpd}.0000`;
+
+  // Lookup Penjelasan & Keterangan per (kd_sub_kegiatan, kd_rek6) dari trdpo
+  const dpoMetaMap = new Map<string, { catatans: Set<string>; sumdans: Set<string> }>();
+  for (const d of dpoRows) {
+    if (d.kd_skpd !== opd.kd_skpd) continue;
+    const key = `${d.kd_sub_kegiatan}__${d.kd_rek6}`;
+    let meta = dpoMetaMap.get(key);
+    if (!meta) {
+      meta = { catatans: new Set(), sumdans: new Set() };
+      dpoMetaMap.set(key, meta);
+    }
+    const cat =
+      tahap === "PERUBAHAN"
+        ? (d.catatan_ubah || d.catatan || "").trim()
+        : (d.catatan || "").trim();
+    if (cat) meta.catatans.add(cat);
+    const sd = (d.kd_sumdan || "").trim();
+    if (sd) meta.sumdans.add(sumberDanaMap[sd] || sd);
+  }
+
+  const opdDrka = drkaRows.filter((r) => r.kd_skpd === opd.kd_skpd);
+  const rows: Lampiran3Row[] = [];
+
+  type ValPair = { m: number; u: number };
+  const addPair = (map: Map<string, ValPair>, k: string, m: number, u: number) => {
+    const cur = map.get(k) || { m: 0, u: 0 };
+    cur.m += m;
+    cur.u += u;
+    map.set(k, cur);
+  };
+
+  const getRekName = (kd: string, fallback?: string) => {
+    if (rekeningNames[kd]) return rekeningNames[kd];
+    if (fallback) return fallback;
+    if (kd === "4") return "PENDAPATAN DAERAH";
+    if (kd === "5") return "BELANJA DAERAH";
+    if (kd === "6") return "PEMBIAYAAN DAERAH";
+    return kd;
+  };
+
+  // Helper untuk build tree rekening (level 1..6) di bawah prefix kode
+  const pushRekeningTree = (
+    prefixKey: string,
+    u1: string,
+    u2: string,
+    prog: string,
+    keg: string,
+    sub: string,
+    items: PerdaDrkaRow[],
+    includeMeta: boolean
+  ) => {
+    const sums = new Map<string, ValPair>();
+    const leafNames = new Map<string, string>();
+    const leafMeta = new Map<string, { penjelasan: string; keterangan: string }>();
+
+    for (const r of items) {
+      const kd = (r.kd_rek6 || "").trim();
+      const parts = kd.split(".");
+      const m = getDrkaNilai(r, "PENYUSUNAN");
+      const u = getDrkaNilai(r, "PERUBAHAN");
+      leafNames.set(kd, r.nm_rek6);
+      if (includeMeta) {
+        const meta = dpoMetaMap.get(`${r.kd_sub_kegiatan}__${kd}`);
+        if (meta) {
+          leafMeta.set(kd, {
+            penjelasan: Array.from(meta.catatans).join("; "),
+            keterangan: Array.from(meta.sumdans).join(", "),
+          });
+        }
+      }
+      for (let i = 1; i <= parts.length; i++) {
+        addPair(sums, parts.slice(0, i).join("."), m, u);
+      }
+    }
+
+    const sortedCodes = Array.from(sums.keys()).sort((a, b) => a.localeCompare(b));
+    for (const kd of sortedCodes) {
+      const parts = kd.split(".");
+      const v = sums.get(kd)!;
+      const isBold = parts.length <= 2;
+      const meta = leafMeta.get(kd);
+      rows.push({
+        key: `${prefixKey}-rek-${kd}`,
+        codes: make12Codes(u1, u2, orgCode, prog, keg, sub, parts),
+        uraian: getRekName(kd, leafNames.get(kd)),
+        isBold,
+        sebelum: v.m,
+        setelah: v.u,
+        selisih: v.u - v.m,
+        penjelasan: meta?.penjelasan || "",
+        keterangan: meta?.keterangan || "",
+      });
+    }
+  };
+
+  // 1. PENDAPATAN DAERAH (4.x)
+  const pendRows = opdDrka.filter((r) => (r.kd_rek6 || "").trim().startsWith("4"));
+  let totalPendM = 0;
+  let totalPendU = 0;
+  for (const r of pendRows) {
+    totalPendM += getDrkaNilai(r, "PENYUSUNAN");
+    totalPendU += getDrkaNilai(r, "PERUBAHAN");
+  }
+
+  if (pendRows.length > 0) {
+    pushRekeningTree(
+      "pend",
+      primaryUrusan.kd_urusan1,
+      primaryUrusan.kd_urusan2,
+      "00",
+      "0.00",
+      "00",
+      pendRows,
+      true
+    );
+    rows.push({
+      key: "total-pend",
+      codes: Array(12).fill(""),
+      uraian: "JUMLAH PENDAPATAN",
+      isBold: true,
+      isSummary: true,
+      sebelum: totalPendM,
+      setelah: totalPendU,
+      selisih: totalPendU - totalPendM,
+      penjelasan: "",
+      keterangan: "",
+    });
+    rows.push({
+      key: "sp-pend",
+      codes: Array(12).fill(""),
+      uraian: "",
+      isBold: false,
+      isSpacer: true,
+      sebelum: null,
+      setelah: null,
+      selisih: null,
+      penjelasan: "",
+      keterangan: "",
+    });
+  }
+
+  // 2. BELANJA DAERAH (5.x)
+  const belRows = opdDrka.filter((r) => (r.kd_rek6 || "").trim().startsWith("5"));
+  let totalBelM = 0;
+  let totalBelU = 0;
+  for (const r of belRows) {
+    totalBelM += getDrkaNilai(r, "PENYUSUNAN");
+    totalBelU += getDrkaNilai(r, "PERUBAHAN");
+  }
+
+  if (belRows.length > 0) {
+    rows.push({
+      key: "bel-header",
+      codes: Array(12).fill(""),
+      uraian: "BELANJA DAERAH",
+      isBold: true,
+      isSummary: true,
+      sebelum: totalBelM,
+      setelah: totalBelU,
+      selisih: totalBelU - totalBelM,
+      penjelasan: "",
+      keterangan: "",
+    });
+
+    // Group by Bidang -> Program -> Kegiatan -> Sub Kegiatan
+    const bidangMap = new Map<
+      string,
+      {
+        u1: string;
+        u2: string;
+        v: ValPair;
+        progs: Map<
+          string,
+          {
+            kd_program: string;
+            nm_program: string;
+            v: ValPair;
+            kegs: Map<
+              string,
+              {
+                kd_kegiatan: string;
+                nm_kegiatan: string;
+                v: ValPair;
+                subs: Map<
+                  string,
+                  {
+                    kd_sub_kegiatan: string;
+                    nm_sub_kegiatan: string;
+                    v: ValPair;
+                    items: PerdaDrkaRow[];
+                  }
+                >;
+              }
+            >;
+          }
+        >;
+      }
+    >();
+
+    for (const r of belRows) {
+      const m = getDrkaNilai(r, "PENYUSUNAN");
+      const u = getDrkaNilai(r, "PERUBAHAN");
+      const { kd_urusan1, kd_urusan2 } = resolveBidangUrusan(r, opdMap);
+
+      let bNode = bidangMap.get(kd_urusan2);
+      if (!bNode) {
+        bNode = { u1: kd_urusan1, u2: kd_urusan2, v: { m: 0, u: 0 }, progs: new Map() };
+        bidangMap.set(kd_urusan2, bNode);
+      }
+      bNode.v.m += m;
+      bNode.v.u += u;
+
+      let pNode = bNode.progs.get(r.kd_program);
+      if (!pNode) {
+        pNode = {
+          kd_program: r.kd_program,
+          nm_program: r.nm_program,
+          v: { m: 0, u: 0 },
+          kegs: new Map(),
+        };
+        bNode.progs.set(r.kd_program, pNode);
+      }
+      pNode.v.m += m;
+      pNode.v.u += u;
+
+      let kNode = pNode.kegs.get(r.kd_kegiatan);
+      if (!kNode) {
+        kNode = {
+          kd_kegiatan: r.kd_kegiatan,
+          nm_kegiatan: r.nm_kegiatan,
+          v: { m: 0, u: 0 },
+          subs: new Map(),
+        };
+        pNode.kegs.set(r.kd_kegiatan, kNode);
+      }
+      kNode.v.m += m;
+      kNode.v.u += u;
+
+      let sNode = kNode.subs.get(r.kd_sub_kegiatan);
+      if (!sNode) {
+        sNode = {
+          kd_sub_kegiatan: r.kd_sub_kegiatan,
+          nm_sub_kegiatan: r.nm_sub_kegiatan,
+          v: { m: 0, u: 0 },
+          items: [],
+        };
+        kNode.subs.set(r.kd_sub_kegiatan, sNode);
+      }
+      sNode.v.m += m;
+      sNode.v.u += u;
+      sNode.items.push(r);
+    }
+
+    for (const [, bNode] of Array.from(bidangMap.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+      const bName = (u2Map.get(bNode.u2) || bNode.u2).toUpperCase();
+      rows.push({
+        key: `b-${bNode.u2}`,
+        codes: make12Codes(bNode.u1, bNode.u2, orgCode, "", "", "", []),
+        uraian: `URUSAN PEMERINTAHAN BIDANG ${bName}`,
+        isBold: true,
+        sebelum: bNode.v.m,
+        setelah: bNode.v.u,
+        selisih: bNode.v.u - bNode.v.m,
+        penjelasan: "",
+        keterangan: "",
+      });
+
+      for (const [, pNode] of Array.from(bNode.progs.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+        const { prog } = splitProgKegSub(bNode.u2, pNode.kd_program, "", "");
+        rows.push({
+          key: `p-${bNode.u2}-${pNode.kd_program}`,
+          codes: make12Codes(bNode.u1, bNode.u2, orgCode, prog, "", "", []),
+          uraian: pNode.nm_program.toUpperCase(),
+          isBold: true,
+          sebelum: pNode.v.m,
+          setelah: pNode.v.u,
+          selisih: pNode.v.u - pNode.v.m,
+          penjelasan: "",
+          keterangan: "",
+        });
+
+        for (const [, kNode] of Array.from(pNode.kegs.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+          const { keg } = splitProgKegSub(bNode.u2, pNode.kd_program, kNode.kd_kegiatan, "");
+          rows.push({
+            key: `k-${bNode.u2}-${kNode.kd_kegiatan}`,
+            codes: make12Codes(bNode.u1, bNode.u2, orgCode, prog, keg, "", []),
+            uraian: kNode.nm_kegiatan,
+            isBold: true,
+            sebelum: kNode.v.m,
+            setelah: kNode.v.u,
+            selisih: kNode.v.u - kNode.v.m,
+            penjelasan: "",
+            keterangan: "",
+          });
+
+          for (const [, sNode] of Array.from(kNode.subs.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+            const { sub } = splitProgKegSub(
+              bNode.u2,
+              pNode.kd_program,
+              kNode.kd_kegiatan,
+              sNode.kd_sub_kegiatan
+            );
+            rows.push({
+              key: `s-${bNode.u2}-${sNode.kd_sub_kegiatan}`,
+              codes: make12Codes(bNode.u1, bNode.u2, orgCode, prog, keg, sub, []),
+              uraian: sNode.nm_sub_kegiatan,
+              isBold: false,
+              sebelum: sNode.v.m,
+              setelah: sNode.v.u,
+              selisih: sNode.v.u - sNode.v.m,
+              penjelasan: "",
+              keterangan: "",
+            });
+
+            pushRekeningTree(
+              `sub-${sNode.kd_sub_kegiatan}`,
+              bNode.u1,
+              bNode.u2,
+              prog,
+              keg,
+              sub,
+              sNode.items,
+              true
+            );
+          }
+        }
+      }
+    }
+
+    rows.push({
+      key: "total-bel",
+      codes: Array(12).fill(""),
+      uraian: "JUMLAH BELANJA",
+      isBold: true,
+      isSummary: true,
+      sebelum: totalBelM,
+      setelah: totalBelU,
+      selisih: totalBelU - totalBelM,
+      penjelasan: "",
+      keterangan: "",
+    });
+  }
+
+  // 3. SURPLUS/(DEFISIT) & PEMBIAYAAN
+  let pemMasukM = 0, pemMasukU = 0;
+  let pemKeluarM = 0, pemKeluarU = 0;
+  for (const r of opdDrka) {
+    const kd = (r.kd_rek6 || "").trim();
+    const m = getDrkaNilai(r, "PENYUSUNAN");
+    const u = getDrkaNilai(r, "PERUBAHAN");
+    if (kd.startsWith("6.2")) {
+      pemKeluarM += m;
+      pemKeluarU += u;
+    } else if (kd.startsWith("6")) {
+      pemMasukM += m;
+      pemMasukU += u;
+    }
+  }
+
+  const surplusM = totalPendM - totalBelM;
+  const surplusU = totalPendU - totalBelU;
+  const pemNettoM = pemMasukM - pemKeluarM;
+  const pemNettoU = pemMasukU - pemKeluarU;
+
+  rows.push(
+    {
+      key: "sp-end-1",
+      codes: Array(12).fill(""),
+      uraian: "",
+      isBold: false,
+      isSpacer: true,
+      sebelum: null,
+      setelah: null,
+      selisih: null,
+      penjelasan: "",
+      keterangan: "",
+    },
+    {
+      key: "surplus",
+      codes: Array(12).fill(""),
+      uraian: "SURPLUS/(DEFISIT)",
+      isBold: true,
+      isSummary: true,
+      sebelum: surplusM,
+      setelah: surplusU,
+      selisih: surplusU - surplusM,
+      penjelasan: "",
+      keterangan: "",
+    },
+    {
+      key: "sp-end-2",
+      codes: Array(12).fill(""),
+      uraian: "",
+      isBold: false,
+      isSpacer: true,
+      sebelum: null,
+      setelah: null,
+      selisih: null,
+      penjelasan: "",
+      keterangan: "",
+    },
+    {
+      key: "pembiayaan",
+      codes: Array(12).fill(""),
+      uraian: "PEMBIAYAAN",
+      isBold: true,
+      isSummary: true,
+      sebelum: pemNettoM,
+      setelah: pemNettoU,
+      selisih: pemNettoU - pemNettoM,
+      penjelasan: "",
+      keterangan: "",
+    },
+    {
+      key: "pem-masuk",
+      codes: Array(12).fill(""),
+      uraian: "Jumlah Penerimaan Pembiayaan",
+      isBold: true,
+      isSummary: true,
+      sebelum: pemMasukM,
+      setelah: pemMasukU,
+      selisih: pemMasukU - pemMasukM,
+      penjelasan: "",
+      keterangan: "",
+    },
+    {
+      key: "pem-keluar",
+      codes: Array(12).fill(""),
+      uraian: "Jumlah Pengeluaran Pembiayaan",
+      isBold: true,
+      isSummary: true,
+      sebelum: pemKeluarM,
+      setelah: pemKeluarU,
+      selisih: pemKeluarU - pemKeluarM,
+      penjelasan: "",
+      keterangan: "",
+    }
+  );
+
+  return {
+    urusanLabel,
+    organisasiLabel,
+    rows,
+  };
+}
+
+// =========================================================================
 // LAMPIRAN IV: REKAPITULASI BELANJA MENURUT URUSAN, ORGANISASI, PROGRAM & KEGIATAN (6 KOLOM)
 // =========================================================================
 export interface Lampiran4Row {
@@ -813,3 +1359,4 @@ export function buildLampiran5Rows(
 
   return rows;
 }
+
