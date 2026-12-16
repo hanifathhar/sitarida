@@ -100,6 +100,9 @@ const PAGE_TITLES: Record<string, string> = {
   "/penatausahaan/spp/register": "BUKU REGISTER SURAT PERMINTAAN PEMBAYARAN (REGISTER SPP)",
   "/penatausahaan/spm": "PEMBUATAN SURAT PERINTAH MEMBAYAR (SPM)",
   "/penatausahaan/spm/pembuatan": "PEMBUATAN SURAT PERINTAH MEMBAYAR (SPM)",
+  "/penatausahaan/spm/pemeriksaan": "PEMERIKSAAN SURAT PERINTAH MEMBAYAR (SPM)",
+  "/penatausahaan/spm/verifikasi": "VERIFIKASI SURAT PERINTAH MEMBAYAR (SPM)",
+  "/penatausahaan/spm/persetujuan": "PERSETUJUAN SURAT PERINTAH MEMBAYAR (SPM)",
   "/penatausahaan/spm/register": "BUKU REGISTER SURAT PERINTAH MEMBAYAR (REGISTER SPM)",
   "/penatausahaan/spm/up": "SURAT PERINTAH MEMBAYAR - UANG PERSEDIAAN (SPM-UP)",
   "/penatausahaan/spm/gu": "SURAT PERINTAH MEMBAYAR - GANTI UANG (SPM-GU)",
@@ -455,19 +458,56 @@ export default function AppShell({
       isSuperadmin
   );
 
+  const isSpmTahapDefaultRole =
+    session.roleKode === "0" ||
+    session.roleKode === "1" ||
+    session.roleKode === "3" ||
+    session.roleKode === "SUPERADMIN" ||
+    isSuperadmin;
+
   const spmSubMenus = [
     {
       label: "Pembuatan SPM",
       href: "/penatausahaan/spm/pembuatan",
       perm: "menu:penatausahaan:spm",
+      readPerm: "spm:read",
+    },
+    {
+      label: "Pemeriksaan SPM",
+      href: "/penatausahaan/spm/pemeriksaan",
+      perm: "menu:penatausahaan:spm-pemeriksaan",
+      readPerm: "spm:pemeriksaan:read",
+      tahapOnly: true,
+    },
+    {
+      label: "Verifikasi SPM",
+      href: "/penatausahaan/spm/verifikasi",
+      perm: "menu:penatausahaan:spm-verifikasi",
+      readPerm: "spm:verifikasi:read",
+      tahapOnly: true,
+    },
+    {
+      label: "Persetujuan SPM",
+      href: "/penatausahaan/spm/persetujuan",
+      perm: "menu:penatausahaan:spm-persetujuan",
+      readPerm: "spm:persetujuan:read",
+      tahapOnly: true,
     },
     {
       label: "Register SPM",
       href: "/penatausahaan/spm/register",
       perm: "menu:penatausahaan:spm-register",
+      readPerm: "spm:register:print",
     },
-  ].filter(
-    (m) =>
+  ].filter((m) => {
+    if ((m as any).tahapOnly) {
+      return (
+        can(m.perm) ||
+        can(m.readPerm) ||
+        isSpmTahapDefaultRole
+      );
+    }
+    return (
       can(m.perm) ||
       can("spm:read") ||
       can("spm:write") ||
@@ -481,7 +521,8 @@ export default function AppShell({
       can("spp:read") ||
       can("spp:write") ||
       isSuperadmin
-  );
+    );
+  });
 
   // Modul SP2D: Khusus peran BUD (kode 1), Bidang Perbendaharaan (kode 3), dan Superadmin (kode 0)
   const isSp2dRoleAuthorized =

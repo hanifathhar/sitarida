@@ -258,16 +258,36 @@ export async function getSpmTerbitForSp2d(params: {
     .filter((id): id is string => Boolean(id));
   const usedSpmNos = existingSp2d.map((s) => s.no_spm);
 
+  const spm3TahapTypes = ["UP", "GU", "TU", "GU_NIHIL", "TU_NIHIL", "GU-NIHIL", "TU-NIHIL"];
+
+  const readyCondition = {
+    OR: [
+      // SPM UP, GU, TU, GU NIHIL, TU NIHIL wajib status DIAJUKAN dan lulus 3 tahap: Pemeriksaan -> Verifikasi -> Persetujuan
+      {
+        jenis_spm: { in: spm3TahapTypes },
+        status: "DIAJUKAN",
+        status_pemeriksaan: "DIPERIKSA",
+        status_verifikasi: "DIVERIFIKASI",
+        status_persetujuan: "DISETUJUI",
+      },
+      // Jenis SPM lainnya (LS Gaji, LS Barang & Jasa, KKPD, dll.) tetap mengikuti status DIAJUKAN
+      {
+        jenis_spm: { notIn: spm3TahapTypes },
+        status: "DIAJUKAN",
+      },
+    ],
+  };
+
   const where: any = {
     tahunAnggaran,
     ...(excludeSp2dId
       ? {
           OR: [
-            { status: "DIAJUKAN" },
+            readyCondition,
             { sp2dList: { some: { id: excludeSp2dId } } },
           ],
         }
-      : { status: "DIAJUKAN" }),
+      : readyCondition),
   };
 
   if (kd_skpd && kd_skpd !== "ALL") {
@@ -350,11 +370,20 @@ export async function getSpmTerbitForSp2d(params: {
   }
   const syncedMap = new Map(syncTargets.map((s) => [s.id, s]));
 
+  const isNihilType = (jenis?: string | null) =>
+    ["GU_NIHIL", "TU_NIHIL"].includes((jenis || "").toUpperCase().replace(/-/g, "_"));
+
   const eligibleSpmList = spmList.filter((spm) => {
     const isAttachedToEditedSp2d =
       Boolean(excludeSp2dId) && spm.sp2dList.length === 0;
+    if (isNihilType(spm.jenis_spm)) {
+      return true;
+    }
     const synced = syncedMap.get(spm.id);
-    return synced?.status_rekening === "1" || (Boolean(excludeSp2dId) && usedSpmIds.includes(spm.id) && isAttachedToEditedSp2d);
+    return (
+      synced?.status_rekening === "1" ||
+      (Boolean(excludeSp2dId) && usedSpmIds.includes(spm.id) && isAttachedToEditedSp2d)
+    );
   });
 
   return eligibleSpmList.map((spm) => ({
@@ -645,16 +674,52 @@ export async function saveSp2d(data: SaveSp2dPayload, userNama?: string) {
   const spmSource = spmId
     ? await prisma.trhspm.findUnique({
         where: { id: spmId },
-        select: { id: true, no_spm: true, status: true, kd_unit: true, nm_unit: true, unitKerjaId: true },
+        select: {
+          id: true,
+          no_spm: true,
+          jenis_spm: true,
+          status: true,
+          status_pemeriksaan: true,
+          status_verifikasi: true,
+          status_persetujuan: true,
+          kd_unit: true,
+          nm_unit: true,
+          unitKerjaId: true,
+        },
       })
     : no_spm
       ? await prisma.trhspm.findFirst({
           where: { tahunAnggaran, no_spm: no_spm.trim() },
-          select: { id: true, no_spm: true, status: true, kd_unit: true, nm_unit: true, unitKerjaId: true },
+          select: {
+            id: true,
+            no_spm: true,
+            jenis_spm: true,
+            status: true,
+            status_pemeriksaan: true,
+            status_verifikasi: true,
+            status_persetujuan: true,
+            kd_unit: true,
+            nm_unit: true,
+            unitKerjaId: true,
+          },
         })
       : null;
 
   if (spmSource && !id) {
+    const normJenis = (spmSource.jenis_spm || "").toUpperCase().replace(/-/g, "_");
+    const isNihil = ["GU_NIHIL", "TU_NIHIL"].includes(normJenis);
+    if (["UP", "GU", "TU", "GU_NIHIL", "TU_NIHIL"].includes(normJenis)) {
+      if (
+        spmSource.status_pemeriksaan !== "DIPERIKSA" ||
+        spmSource.status_verifikasi !== "DIVERIFIKASI" ||
+        spmSource.status_persetujuan !== "DISETUJUI"
+      ) {
+        throw new Error(
+          `SPM ${spmSource.no_spm} (${spmSource.jenis_spm}) belum menyelesaikan 3 tahap (Pemeriksaan, Verifikasi, dan Persetujuan SPM) sehingga belum dapat dibuatkan SP2D.`
+        );
+      }
+    }
+
     const rekRows = await prisma.$queryRawUnsafe<
       Array<{ status_rekening: string | null; uraian: string | null }>
     >(
@@ -667,15 +732,21 @@ export async function saveSp2d(data: SaveSp2dPayload, userNama?: string) {
       status_rekening: rekRows[0]?.status_rekening || null,
       uraian: rekRows[0]?.uraian || null,
     };
-    try {
-      await pullCmsWebSpmStatusToLocal([syncItem]);
-    } catch (err) {
-      console.warn("Gagal sinkronisasi TrxSPM saat simpan SP2D:", err);
+    if (!isNihil) {
+      try {
+        await pullCmsWebSpmStatusToLocal([syncItem]);
+      } catch (err) {
+        console.warn("Gagal sinkronisasi TrxSPM saat simpan SP2D:", err);
+      }
     }
 
-    if (spmSource.status !== "DIAJUKAN" || syncItem.status_rekening !== "1") {
+    if (spmSource.status !== "DIAJUKAN" || (!isNihil && syncItem.status_rekening !== "1")) {
       throw new Error(
-        `Dokumen SPM "${spmSource.no_spm}" tidak dapat dibuatkan SP2D. Syarat: status SPM harus DIAJUKAN (saat ini: ${spmSource.status}) dan status_rekening harus 1 (saat ini: ${syncItem.status_rekening || "Belum Validasi"}).`
+        `Dokumen SPM "${spmSource.no_spm}" tidak dapat dibuatkan SP2D. Syarat: status SPM harus DIAJUKAN (saat ini: ${spmSource.status})${
+          isNihil
+            ? "."
+            : ` dan status_rekening harus 1 (saat ini: ${syncItem.status_rekening || "Belum Validasi"}).`
+        }`
       );
     }
   }

@@ -433,6 +433,66 @@ export const RBAC_MODULE_GROUPS: MenuPermissionGroup[] = [
         ],
       },
       {
+        menuKey: "spm-pemeriksaan",
+        menuLabel: "Pemeriksaan SPM",
+        menuHref: "/penatausahaan/spm/pemeriksaan",
+        menuPermKode: "menu:penatausahaan:spm-pemeriksaan",
+        menuPermNama: "Tampilkan Menu Pemeriksaan SPM (Nomor Register Pemeriksaan)",
+        modul: "penatausahaan",
+        actions: [
+          {
+            kode: "spm:pemeriksaan:read",
+            nama: "Lihat Antrean Pemeriksaan SPM",
+            deskripsi: "Melihat daftar SPM UP, GU, TU, GU Nihil & TU Nihil yang menunggu atau sudah diperiksa",
+          },
+          {
+            kode: "spm:pemeriksaan:write",
+            nama: "Proses Pemeriksaan SPM",
+            deskripsi: "Memberikan nomor register pemeriksaan, tanggal, atau menolak dokumen SPM",
+          },
+        ],
+      },
+      {
+        menuKey: "spm-verifikasi",
+        menuLabel: "Verifikasi SPM",
+        menuHref: "/penatausahaan/spm/verifikasi",
+        menuPermKode: "menu:penatausahaan:spm-verifikasi",
+        menuPermNama: "Tampilkan Menu Verifikasi SPM",
+        modul: "penatausahaan",
+        actions: [
+          {
+            kode: "spm:verifikasi:read",
+            nama: "Lihat Antrean Verifikasi SPM",
+            deskripsi: "Melihat daftar SPM yang telah diperiksa untuk diverifikasi",
+          },
+          {
+            kode: "spm:verifikasi:write",
+            nama: "Proses Verifikasi SPM",
+            deskripsi: "Melakukan verifikasi atau penolakan dokumen SPM",
+          },
+        ],
+      },
+      {
+        menuKey: "spm-persetujuan",
+        menuLabel: "Persetujuan SPM",
+        menuHref: "/penatausahaan/spm/persetujuan",
+        menuPermKode: "menu:penatausahaan:spm-persetujuan",
+        menuPermNama: "Tampilkan Menu Persetujuan SPM",
+        modul: "penatausahaan",
+        actions: [
+          {
+            kode: "spm:persetujuan:read",
+            nama: "Lihat Antrean Persetujuan SPM",
+            deskripsi: "Melihat daftar SPM yang telah diverifikasi untuk disetujui sebelum SP2D",
+          },
+          {
+            kode: "spm:persetujuan:write",
+            nama: "Proses Persetujuan SPM",
+            deskripsi: "Menyetujui atau menolak dokumen SPM sebelum masuk pembuatan SP2D",
+          },
+        ],
+      },
+      {
         menuKey: "spm-register",
         menuLabel: "Register SPM",
         menuHref: "/penatausahaan/spm/register",

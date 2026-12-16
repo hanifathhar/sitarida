@@ -903,6 +903,19 @@ model Trhspm {
   paKpaNip        String?
   status          String    @default("DRAFT") // DRAFT, DIAJUKAN, DIVERIFIKASI, DISETUJUI, DITOLAK
   status_rekening String?
+  status_pemeriksaan   String?   @default("BELUM") // BELUM, DIPERIKSA, DITOLAK
+  no_reg_pemeriksaan   String?
+  tgl_pemeriksaan      DateTime?
+  pemeriksaNama        String?
+  catatan_pemeriksaan  String?   @db.Text
+  status_verifikasi    String?   @default("BELUM") // BELUM, DIVERIFIKASI, DITOLAK
+  tgl_verifikasi       DateTime?
+  verifikatorNama      String?
+  catatan_verifikasi   String?   @db.Text
+  status_persetujuan   String?   @default("BELUM") // BELUM, DISETUJUI, DITOLAK
+  tgl_persetujuan      DateTime?
+  penyetujuNama        String?
+  catatan_persetujuan  String?   @db.Text
   uraian          String?   @db.Text
   keterangan      String?   @db.Text
   createdAt       DateTime  @default(now())

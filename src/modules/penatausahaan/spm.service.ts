@@ -1444,3 +1444,355 @@ export async function getRegisterSpmData(params: {
   };
 }
 
+// =========================================================================
+// ALUR 3 TAHAP SPM (UP, GU, TU, GU_NIHIL, TU_NIHIL) SEBELUM SP2D:
+// 1. Pemeriksaan SPM (No. Register Pemeriksaan & Tanggal)
+// 2. Verifikasi SPM
+// 3. Persetujuan SPM
+// =========================================================================
+export const SPM_3_TAHAP_JENIS = [
+  "UP",
+  "GU",
+  "TU",
+  "GU_NIHIL",
+  "TU_NIHIL",
+  "GU-NIHIL",
+  "TU-NIHIL",
+];
+
+export type SpmTahapStage = "PEMERIKSAAN" | "VERIFIKASI" | "PERSETUJUAN";
+
+export async function listSpmTahap(params: {
+  tahunAnggaran: number;
+  stage: SpmTahapStage;
+  kd_skpd?: string;
+  jenis_spm?: string;
+  statusFilter?: string;
+  search?: string;
+}) {
+  const { tahunAnggaran, stage, kd_skpd, jenis_spm, statusFilter, search } = params;
+
+  const where: any = {
+    tahunAnggaran,
+    jenis_spm: { in: SPM_3_TAHAP_JENIS },
+    status: { not: "DRAFT" },
+  };
+
+  if (kd_skpd && kd_skpd !== "ALL") {
+    where.kd_skpd = kd_skpd;
+  }
+
+  if (jenis_spm && jenis_spm !== "ALL") {
+    const variants = [
+      jenis_spm,
+      jenis_spm.replace(/_/g, "-"),
+      jenis_spm.replace(/-/g, "_"),
+    ];
+    where.jenis_spm = { in: Array.from(new Set(variants)) };
+  }
+
+  // Filter antrean per tahap
+  if (stage === "VERIFIKASI") {
+    where.status_pemeriksaan = "DIPERIKSA";
+  } else if (stage === "PERSETUJUAN") {
+    where.status_pemeriksaan = "DIPERIKSA";
+    where.status_verifikasi = "DIVERIFIKASI";
+  }
+
+  if (statusFilter && statusFilter !== "ALL") {
+    if (stage === "PEMERIKSAAN") {
+      if (statusFilter === "BELUM") {
+        where.OR = [
+          { status_pemeriksaan: null },
+          { status_pemeriksaan: "BELUM" },
+        ];
+      } else {
+        where.status_pemeriksaan = statusFilter;
+      }
+    } else if (stage === "VERIFIKASI") {
+      if (statusFilter === "BELUM") {
+        where.OR = [
+          { status_verifikasi: null },
+          { status_verifikasi: "BELUM" },
+        ];
+      } else {
+        where.status_verifikasi = statusFilter;
+      }
+    } else if (stage === "PERSETUJUAN") {
+      if (statusFilter === "BELUM") {
+        where.OR = [
+          { status_persetujuan: null },
+          { status_persetujuan: "BELUM" },
+        ];
+      } else {
+        where.status_persetujuan = statusFilter;
+      }
+    }
+  }
+
+  if (search && search.trim()) {
+    const q = search.trim();
+    where.AND = [
+      ...(where.AND || []),
+      {
+        OR: [
+          { no_spm: { contains: q, mode: "insensitive" } },
+          { no_spp: { contains: q, mode: "insensitive" } },
+          { nm_skpd: { contains: q, mode: "insensitive" } },
+          { kd_skpd: { contains: q, mode: "insensitive" } },
+          { keperluan: { contains: q, mode: "insensitive" } },
+          { no_reg_pemeriksaan: { contains: q, mode: "insensitive" } },
+        ],
+      },
+    ];
+  }
+
+  const rows = await prisma.trhspm.findMany({
+    where,
+    orderBy: [{ tgl_spm: "desc" }, { createdAt: "desc" }],
+    include: {
+      opd: { select: { id: true, kd_skpd: true, nm_skpd: true } },
+      sp2dList: {
+        where: { status: { notIn: ["BATAL", "DITOLAK"] } },
+        select: { id: true, no_sp2d: true, tgl_sp2d: true, status: true },
+      },
+    },
+  });
+
+  // Hitung saran nomor register pemeriksaan berikutnya
+  let nextNoRegPemeriksaan = `REG-SPM/0001/${tahunAnggaran}`;
+  if (stage === "PEMERIKSAAN") {
+    const countExisting = await prisma.trhspm.count({
+      where: {
+        tahunAnggaran,
+        no_reg_pemeriksaan: { not: null },
+      },
+    });
+    const seq = String(countExisting + 1).padStart(4, "0");
+    nextNoRegPemeriksaan = `REG-SPM/${seq}/${tahunAnggaran}`;
+  }
+
+  const items = rows.map((r) => ({
+    id: r.id,
+    tahunAnggaran: r.tahunAnggaran,
+    no_spm: r.no_spm,
+    tgl_spm: r.tgl_spm,
+    no_spp: r.no_spp,
+    tgl_spp: r.tgl_spp,
+    kd_skpd: r.kd_skpd,
+    nm_skpd: r.nm_skpd,
+    kd_unit: r.kd_unit,
+    nm_unit: r.nm_unit,
+    jenis_spm: r.jenis_spm,
+    keperluan: r.keperluan,
+    nilai: Number(r.nilai) || 0,
+    nilai_potongan: Number(r.nilai_potongan) || 0,
+    nilai_bersih: Number(r.nilai_bersih) || 0,
+    status: r.status,
+    status_pemeriksaan: r.status_pemeriksaan || "BELUM",
+    no_reg_pemeriksaan: r.no_reg_pemeriksaan || "",
+    tgl_pemeriksaan: r.tgl_pemeriksaan,
+    pemeriksaNama: r.pemeriksaNama || "",
+    catatan_pemeriksaan: r.catatan_pemeriksaan || "",
+    status_verifikasi: r.status_verifikasi || "BELUM",
+    tgl_verifikasi: r.tgl_verifikasi,
+    verifikatorNama: r.verifikatorNama || "",
+    catatan_verifikasi: r.catatan_verifikasi || "",
+    status_persetujuan: r.status_persetujuan || "BELUM",
+    tgl_persetujuan: r.tgl_persetujuan,
+    penyetujuNama: r.penyetujuNama || "",
+    catatan_persetujuan: r.catatan_persetujuan || "",
+    hasSp2d: r.sp2dList.length > 0,
+    no_sp2d: r.sp2dList[0]?.no_sp2d || null,
+  }));
+
+  return {
+    items,
+    nextNoRegPemeriksaan,
+  };
+}
+
+export async function processSpmTahap(params: {
+  id: string;
+  stage: SpmTahapStage;
+  action: "APPROVE" | "REJECT" | "CANCEL";
+  no_reg_pemeriksaan?: string;
+  tanggal?: string;
+  catatan?: string;
+  actorNama: string;
+}) {
+  const { id, stage, action, no_reg_pemeriksaan, tanggal, catatan, actorNama } = params;
+
+  const spm = await prisma.trhspm.findUnique({
+    where: { id },
+    include: {
+      sp2dList: {
+        where: { status: { notIn: ["BATAL", "DITOLAK"] } },
+        select: { id: true, no_sp2d: true },
+      },
+    },
+  });
+
+  if (!spm) {
+    throw new Error("Dokumen SPM tidak ditemukan.");
+  }
+
+  const normalizedJenis = (spm.jenis_spm || "").toUpperCase().replace(/-/g, "_");
+  if (!["UP", "GU", "TU", "GU_NIHIL", "TU_NIHIL"].includes(normalizedJenis)) {
+    throw new Error(
+      `SPM jenis ${spm.jenis_spm} tidak memerlukan alur 3 tahap pemeriksaan/verifikasi/persetujuan.`
+    );
+  }
+
+  if (spm.sp2dList.length > 0) {
+    throw new Error(
+      `SPM ${spm.no_spm} sudah diterbitkan SP2D (${spm.sp2dList[0].no_sp2d}) dan tidak dapat diubah lagi.`
+    );
+  }
+
+  const actionDate = tanggal ? new Date(tanggal) : new Date();
+  if (Number.isNaN(actionDate.getTime())) {
+    throw new Error("Format tanggal tidak valid.");
+  }
+
+  if (action === "REJECT" && (!catatan || !catatan.trim())) {
+    throw new Error("Catatan alasan penolakan wajib diisi.");
+  }
+
+  if (stage === "PEMERIKSAAN") {
+    if (action === "APPROVE") {
+      if (!no_reg_pemeriksaan || !no_reg_pemeriksaan.trim()) {
+        throw new Error("Nomor Register Pemeriksaan wajib diisi.");
+      }
+      return prisma.trhspm.update({
+        where: { id },
+        data: {
+          status_pemeriksaan: "DIPERIKSA",
+          no_reg_pemeriksaan: no_reg_pemeriksaan.trim(),
+          tgl_pemeriksaan: actionDate,
+          pemeriksaNama: actorNama,
+          catatan_pemeriksaan: catatan?.trim() || null,
+          status: spm.status === "DITOLAK" ? "DIAJUKAN" : spm.status,
+        },
+      });
+    }
+    if (action === "REJECT") {
+      if (spm.status_verifikasi === "DIVERIFIKASI") {
+        throw new Error("SPM sudah diverifikasi; batalkan verifikasi terlebih dahulu.");
+      }
+      return prisma.trhspm.update({
+        where: { id },
+        data: {
+          status_pemeriksaan: "DITOLAK",
+          tgl_pemeriksaan: actionDate,
+          pemeriksaNama: actorNama,
+          catatan_pemeriksaan: catatan!.trim(),
+          status: "DITOLAK",
+        },
+      });
+    }
+    // CANCEL
+    if (spm.status_verifikasi === "DIVERIFIKASI") {
+      throw new Error("SPM sudah diverifikasi; batalkan verifikasi terlebih dahulu.");
+    }
+    return prisma.trhspm.update({
+      where: { id },
+      data: {
+        status_pemeriksaan: "BELUM",
+        no_reg_pemeriksaan: null,
+        tgl_pemeriksaan: null,
+        pemeriksaNama: null,
+        catatan_pemeriksaan: null,
+        status: spm.status === "DITOLAK" ? "DIAJUKAN" : spm.status,
+      },
+    });
+  }
+
+  if (stage === "VERIFIKASI") {
+    if (spm.status_pemeriksaan !== "DIPERIKSA") {
+      throw new Error("SPM belum lulus tahap Pemeriksaan SPM.");
+    }
+    if (action === "APPROVE") {
+      return prisma.trhspm.update({
+        where: { id },
+        data: {
+          status_verifikasi: "DIVERIFIKASI",
+          tgl_verifikasi: actionDate,
+          verifikatorNama: actorNama,
+          catatan_verifikasi: catatan?.trim() || null,
+          status: "DIAJUKAN",
+        },
+      });
+    }
+    if (action === "REJECT") {
+      if (spm.status_persetujuan === "DISETUJUI") {
+        throw new Error("SPM sudah disetujui; batalkan persetujuan terlebih dahulu.");
+      }
+      return prisma.trhspm.update({
+        where: { id },
+        data: {
+          status_verifikasi: "DITOLAK",
+          tgl_verifikasi: actionDate,
+          verifikatorNama: actorNama,
+          catatan_verifikasi: catatan!.trim(),
+          status: "DITOLAK",
+        },
+      });
+    }
+    // CANCEL
+    if (spm.status_persetujuan === "DISETUJUI") {
+      throw new Error("SPM sudah disetujui; batalkan persetujuan terlebih dahulu.");
+    }
+    return prisma.trhspm.update({
+      where: { id },
+      data: {
+        status_verifikasi: "BELUM",
+        tgl_verifikasi: null,
+        verifikatorNama: null,
+        catatan_verifikasi: null,
+        status: "DIAJUKAN",
+      },
+    });
+  }
+
+  // stage === "PERSETUJUAN"
+  if (spm.status_pemeriksaan !== "DIPERIKSA" || spm.status_verifikasi !== "DIVERIFIKASI") {
+    throw new Error("SPM harus lulus Pemeriksaan dan Verifikasi sebelum disetujui.");
+  }
+  if (action === "APPROVE") {
+    return prisma.trhspm.update({
+      where: { id },
+      data: {
+        status_persetujuan: "DISETUJUI",
+        tgl_persetujuan: actionDate,
+        penyetujuNama: actorNama,
+        catatan_persetujuan: catatan?.trim() || null,
+        status: "DIAJUKAN",
+      },
+    });
+  }
+  if (action === "REJECT") {
+    return prisma.trhspm.update({
+      where: { id },
+      data: {
+        status_persetujuan: "DITOLAK",
+        tgl_persetujuan: actionDate,
+        penyetujuNama: actorNama,
+        catatan_persetujuan: catatan!.trim(),
+        status: "DITOLAK",
+      },
+    });
+  }
+  // CANCEL
+  return prisma.trhspm.update({
+    where: { id },
+    data: {
+      status_persetujuan: "BELUM",
+      tgl_persetujuan: null,
+      penyetujuNama: null,
+      catatan_persetujuan: null,
+      status: "DIAJUKAN",
+    },
+  });
+}
+
