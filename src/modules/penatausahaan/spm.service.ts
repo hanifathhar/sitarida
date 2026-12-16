@@ -254,6 +254,19 @@ export async function getSpmList(params: {
       paKpaNama: r.paKpaNama,
       paKpaNip: r.paKpaNip,
       status: isLockedBySp2d ? "TELAH DIBUAT SP2D" : r.status,
+      status_pemeriksaan: r.status_pemeriksaan || "BELUM",
+      no_reg_pemeriksaan: r.no_reg_pemeriksaan || null,
+      tgl_pemeriksaan: r.tgl_pemeriksaan
+        ? r.tgl_pemeriksaan.toISOString().split("T")[0]
+        : null,
+      status_verifikasi: r.status_verifikasi || "BELUM",
+      tgl_verifikasi: r.tgl_verifikasi
+        ? r.tgl_verifikasi.toISOString().split("T")[0]
+        : null,
+      status_persetujuan: r.status_persetujuan || "BELUM",
+      tgl_persetujuan: r.tgl_persetujuan
+        ? r.tgl_persetujuan.toISOString().split("T")[0]
+        : null,
       status_rekening: rekStatusMap.get(r.id)?.status_rekening || null,
       uraian: rekStatusMap.get(r.id)?.uraian || null,
       keterangan: r.keterangan,

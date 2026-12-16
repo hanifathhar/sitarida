@@ -125,6 +125,13 @@ interface SpmHeaderItem {
   paKpaNama?: string | null;
   paKpaNip?: string | null;
   status: string;
+  status_pemeriksaan?: string | null;
+  no_reg_pemeriksaan?: string | null;
+  tgl_pemeriksaan?: string | null;
+  status_verifikasi?: string | null;
+  tgl_verifikasi?: string | null;
+  status_persetujuan?: string | null;
+  tgl_persetujuan?: string | null;
   status_rekening?: string | null;
   uraian?: string | null;
   keterangan?: string | null;
@@ -1647,6 +1654,7 @@ export default function SpmManagementView({
                     <th className="px-4 py-3">Keperluan / Penerima</th>
                     <th className="px-4 py-3 text-right">Nilai Bruto</th>
                     <th className="px-4 py-3 text-right">Potongan</th>
+                    <th className="px-4 py-3 text-center">Progres 3 Tahap</th>
                     <th className="px-4 py-3 text-center">Status Rekening</th>
                     <th className="px-4 py-3 text-center">Aksi</th>
                   </tr>
@@ -1759,6 +1767,100 @@ export default function SpmManagementView({
                             )}
                           </td>
 
+                          <td className="px-4 py-3.5">
+                            {(() => {
+                              const normJenis = (spm.jenis_spm || "")
+                                .toUpperCase()
+                                .replace(/-/g, "_");
+                              const needs3Tahap = [
+                                "UP",
+                                "GU",
+                                "TU",
+                                "GU_NIHIL",
+                                "TU_NIHIL",
+                              ].includes(normJenis);
+                              if (!needs3Tahap) {
+                                return (
+                                  <div className="flex justify-center">
+                                    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                      Langsung SP2D
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              const pOk = spm.status_pemeriksaan === "DIPERIKSA";
+                              const pRej = spm.status_pemeriksaan === "DITOLAK";
+                              const vOk = spm.status_verifikasi === "DIVERIFIKASI";
+                              const vRej = spm.status_verifikasi === "DITOLAK";
+                              const sOk = spm.status_persetujuan === "DISETUJUI";
+                              const sRej = spm.status_persetujuan === "DITOLAK";
+                              const steps = [
+                                { key: "P", label: "Periksa", ok: pOk, rej: pRej },
+                                { key: "V", label: "Verif", ok: vOk, rej: vRej },
+                                { key: "S", label: "Setuju", ok: sOk, rej: sRej },
+                              ];
+                              return (
+                                <div className="flex flex-col items-center gap-1 min-w-[165px]">
+                                  <div className="flex items-center w-full max-w-[185px]">
+                                    {steps.map((step, idx) => (
+                                      <React.Fragment key={step.key}>
+                                        <div className="flex flex-col items-center gap-0.5 shrink-0">
+                                          <div
+                                            title={`${step.label}: ${step.ok
+                                              ? "Selesai"
+                                              : step.rej
+                                                ? "Ditolak"
+                                                : "Belum"
+                                              }`}
+                                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold border transition-colors ${step.ok
+                                              ? "bg-emerald-500 border-emerald-600 text-white"
+                                              : step.rej
+                                                ? "bg-rose-500 border-rose-600 text-white"
+                                                : "bg-slate-100 border-slate-300 text-slate-500"
+                                              }`}
+                                          >
+                                            {step.ok ? (
+                                              <Check className="w-3 h-3" />
+                                            ) : step.rej ? (
+                                              <X className="w-3 h-3" />
+                                            ) : (
+                                              idx + 1
+                                            )}
+                                          </div>
+                                          <span
+                                            className={`text-[9px] leading-none font-semibold ${step.ok
+                                              ? "text-emerald-700"
+                                              : step.rej
+                                                ? "text-rose-700"
+                                                : "text-slate-400"
+                                              }`}
+                                          >
+                                            {step.label}
+                                          </span>
+                                        </div>
+                                        {idx < steps.length - 1 && (
+                                          <div
+                                            className={`flex-1 h-0.5 mx-1 mb-3 rounded-full ${step.ok
+                                              ? "bg-emerald-400"
+                                              : step.rej
+                                                ? "bg-rose-300"
+                                                : "bg-slate-200"
+                                              }`}
+                                          />
+                                        )}
+                                      </React.Fragment>
+                                    ))}
+                                  </div>
+                                  {spm.no_reg_pemeriksaan && (
+                                    <span className="font-mono text-[9px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                                      Reg: {spm.no_reg_pemeriksaan}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </td>
+
                           <td className="px-4 py-3.5 text-center">
                             <div className="flex flex-col items-center gap-1">
                               <button
@@ -1793,43 +1895,60 @@ export default function SpmManagementView({
                           </td>
 
                           <td className="px-4 py-3.5 text-center">
+
                             <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                onClick={() => handleEditSpm(spm)}
-                                className={`rounded-lg p-1.5 ${spm.isUsedBySp2d || spm.status === "TELAH DIBUAT SP2D"
-                                  ? "text-teal-700 hover:bg-teal-50"
-                                  : "text-slate-500 hover:bg-slate-100 hover:text-blue-700"
-                                  }`}
-                                title={
-                                  spm.isUsedBySp2d || spm.status === "TELAH DIBUAT SP2D"
-                                    ? `Lihat Dokumen SPM Terkunci (Telah Terbit SP2D ${spm.usedSp2dNo ? `[${spm.usedSp2dNo}]` : ""
-                                    })`
-                                    : "Lihat / Edit Dokumen SPM"
-                                }
-                              >
-                                {spm.isUsedBySp2d || spm.status === "TELAH DIBUAT SP2D" ? (
-                                  <Eye className="h-4 w-4" />
-                                ) : (
-                                  <Pencil className="h-4 w-4" />
-                                )}
-                              </button>
-                              <button
-                                onClick={() => handleOpenPrint(spm)}
-                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-emerald-700"
-                                title="Cetak Format Resmi SPM"
-                              >
-                                <Printer className="h-4 w-4" />
-                              </button>
-                              {!(spm.isUsedBySp2d || spm.status === "TELAH DIBUAT SP2D") && (
-                                <button
-                                  onClick={() => setDeleteTarget(spm)}
-                                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-700"
-                                  title="Hapus Dokumen SPM"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              )}
+                              {(() => {
+                                const isLocked =
+                                  spm.isUsedBySp2d ||
+                                  spm.status === "TELAH DIBUAT SP2D" ||
+                                  spm.status_pemeriksaan === "DIPERIKSA";
+
+                                return (
+                                  <>
+                                    <button
+                                      onClick={() => handleEditSpm(spm)}
+                                      className={`rounded-lg p-1.5 ${isLocked
+                                        ? "text-teal-700 hover:bg-teal-50"
+                                        : "text-slate-500 hover:bg-slate-100 hover:text-blue-700"
+                                        }`}
+                                      title={
+                                        isLocked
+                                          ? spm.status_pemeriksaan === "DIPERIKSA"
+                                            ? "Lihat Dokumen SPM Terkunci (Telah Diperiksa)"
+                                            : `Lihat Dokumen SPM Terkunci ${spm.usedSp2dNo ? `[${spm.usedSp2dNo}]` : ""
+                                            }`
+                                          : "Lihat / Edit Dokumen SPM"
+                                      }
+                                    >
+                                      {isLocked ? (
+                                        <Eye className="h-4 w-4" />
+                                      ) : (
+                                        <Pencil className="h-4 w-4" />
+                                      )}
+                                    </button>
+
+                                    <button
+                                      onClick={() => handleOpenPrint(spm)}
+                                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-emerald-700"
+                                      title="Cetak Format Resmi SPM"
+                                    >
+                                      <Printer className="h-4 w-4" />
+                                    </button>
+
+                                    {!isLocked && (
+                                      <button
+                                        onClick={() => setDeleteTarget(spm)}
+                                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-700"
+                                        title="Hapus Dokumen SPM"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
+
                           </td>
                         </tr>
                       );
