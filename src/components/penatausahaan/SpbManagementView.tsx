@@ -15,11 +15,13 @@ import {
   ShieldCheck,
   RotateCcw,
   RefreshCw,
+  Printer,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
 import ActionBanner, { ActionFeedback } from "@/components/ui/ActionBanner";
 import PaginationBar from "@/components/ui/PaginationBar";
 import ConfirmDeleteDialog from "@/components/ui/ConfirmDeleteDialog";
+import SpbPrintModal from "@/components/penatausahaan/SpbPrintModal";
 
 interface OpdItem {
   id: string;
@@ -138,6 +140,8 @@ export default function SpbManagementView() {
 
   // Modal Form SPB
   const [showFormModal, setShowFormModal] = useState(false);
+  const [budList, setBudList] = useState<any[]>([]);
+  const [printTarget, setPrintTarget] = useState<Sp2bItem | null>(null);
   const [savingForm, setSavingForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -173,6 +177,7 @@ export default function SpbManagementView() {
       if (json.success && json.data) {
         setTahunAnggaran(json.data.session?.tahunAnggaran || 2026);
         setOpdList(json.data.opds || []);
+        setBudList(json.data.pejabatBudList || []);
       }
     } catch {
       // ignore
@@ -496,9 +501,6 @@ export default function SpbManagementView() {
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
               Pembuatan Surat Pengesahan Belanja (SPB)
             </h1>
-            <p className="text-xs text-slate-500">
-              Penerbitan dokumen SPB (trhsp2b) berdasarkan dokumen SP3B yang belum diproses (status 0).
-            </p>
           </div>
 
           <button
@@ -507,7 +509,7 @@ export default function SpbManagementView() {
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#5E0E14] hover:bg-[#46090E] text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Buat SPB Baru (Pilih SP3B)</span>
+            <span>Buat SPB Baru</span>
           </button>
         </div>
 
@@ -585,9 +587,9 @@ export default function SpbManagementView() {
               onChange={(e) => setFilterVerif(e.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#5E0E14] focus:outline-none"
             >
-              <option value="ALL">Semua Verifikasi</option>
-              <option value="0">Belum Verifikasi (0)</option>
-              <option value="1">Terverifikasi (1)</option>
+              <option value="ALL">Semua Status</option>
+              <option value="0">Belum Verifikasi</option>
+              <option value="1">Terverifikasi</option>
             </select>
           </div>
 
@@ -620,7 +622,7 @@ export default function SpbManagementView() {
               Belum ada dokumen SPB
             </div>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              Klik tombol &quot;Buat SPB Baru (Pilih SP3B)&quot; untuk memproses dokumen SP3B menjadi SPB.
+              Klik tombol &quot;Buat SPB Baru&quot; untuk memproses dokumen SP3B menjadi SPB.
             </p>
           </div>
         ) : (
@@ -700,11 +702,11 @@ export default function SpbManagementView() {
                         {isVerified ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                             <Lock className="w-3 h-3" />
-                            Terverifikasi (1)
+                            Terverifikasi
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
-                            Belum Verif (0)
+                            Belum Verifikasi
                           </span>
                         )}
                       </td>
@@ -712,25 +714,13 @@ export default function SpbManagementView() {
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
-                            disabled={verifyingId === item.id}
-                            onClick={() => handleToggleVerify(item)}
-                            title={
-                              isVerified
-                                ? "Batalkan Verifikasi"
-                                : "Verifikasi Dokumen SPB"
-                            }
-                            className={`p-1.5 rounded-lg cursor-pointer ${
-                              isVerified
-                                ? "text-amber-700 hover:bg-amber-50"
-                                : "text-emerald-700 hover:bg-emerald-50"
-                            }`}
+                            onClick={() => setPrintTarget(item)}
+                            title="Cetak Surat Pengesahan Belanja (SPB)"
+                            className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 hover:text-[#5E0E14] cursor-pointer"
                           >
-                            {isVerified ? (
-                              <RotateCcw className="w-4 h-4" />
-                            ) : (
-                              <ShieldCheck className="w-4 h-4" />
-                            )}
+                            <Printer className="w-4 h-4" />
                           </button>
+
                           {!isVerified && (
                             <>
                               <button
@@ -788,7 +778,7 @@ export default function SpbManagementView() {
                   Pilih Dokumen SP3B (Belum SP2B)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Menampilkan dokumen SP3B berstatus 0 (Belum SP2B) untuk diterbitkan SPB.
+                  Menampilkan dokumen SP3B untuk diterbitkan SPB.
                 </p>
               </div>
               <button
@@ -1015,9 +1005,8 @@ export default function SpbManagementView() {
                   <input
                     type="text"
                     readOnly
-                    value={`${formData.jenis} • Tahap ${formData.tahap} • ${
-                      BULAN_NAMES[(formData.bulan || 1) - 1] || `Bulan ${formData.bulan}`
-                    }`}
+                    value={`${formData.jenis} • Tahap ${formData.tahap} • ${BULAN_NAMES[(formData.bulan || 1) - 1] || `Bulan ${formData.bulan}`
+                      }`}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
                   />
                 </div>
@@ -1205,6 +1194,13 @@ export default function SpbManagementView() {
         loading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <SpbPrintModal
+        open={Boolean(printTarget)}
+        item={printTarget}
+        budList={budList}
+        onClose={() => setPrintTarget(null)}
       />
     </div>
   );
