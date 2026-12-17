@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { SessionPayload } from "@/lib/session";
 import { buildActiveOpdWhere } from "@/lib/opd-filter";
+import { getPejabatBudList } from "./sp2d.service";
 
 export interface SaveSp2bPayload {
   id?: string;
@@ -62,19 +63,22 @@ export async function getSpbScopeData(session: SessionPayload) {
     session.roleKode === "0" || session.roleKode === "SUPERADMIN";
   const isCrossOpd = isSuperadmin || session.isCrossOpd || session.roleKode === "3";
 
-  const opds = await prisma.opd.findMany({
-    where: buildActiveOpdWhere(
-      session.tahunAnggaran,
-      isCrossOpd ? undefined : { id: session.opdId || undefined }
-    ),
-    orderBy: { kd_skpd: "asc" },
-    select: {
-      id: true,
-      kd_skpd: true,
-      nm_skpd: true,
-      singkatan: true,
-    },
-  });
+  const [opds, pejabatBudList] = await Promise.all([
+    prisma.opd.findMany({
+      where: buildActiveOpdWhere(
+        session.tahunAnggaran,
+        isCrossOpd ? undefined : { id: session.opdId || undefined }
+      ),
+      orderBy: { kd_skpd: "asc" },
+      select: {
+        id: true,
+        kd_skpd: true,
+        nm_skpd: true,
+        singkatan: true,
+      },
+    }),
+    getPejabatBudList(),
+  ]);
 
   return {
     session: {
@@ -88,6 +92,7 @@ export async function getSpbScopeData(session: SessionPayload) {
       tahunAnggaran: session.tahunAnggaran,
     },
     opds,
+    pejabatBudList,
   };
 }
 
