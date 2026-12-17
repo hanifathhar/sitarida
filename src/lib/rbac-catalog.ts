@@ -408,6 +408,26 @@ export const RBAC_MODULE_GROUPS: MenuPermissionGroup[] = [
         ],
       },
       {
+        menuKey: "sp3b",
+        menuLabel: "SP3B",
+        menuHref: "/penatausahaan/sp3b",
+        menuPermKode: "menu:penatausahaan:sp3b",
+        menuPermNama: "Tampilkan Menu SP3B (JKN / BOK / BOS)",
+        modul: "penatausahaan",
+        actions: [
+          {
+            kode: "sp3b:read",
+            nama: "Lihat Dokumen SP3B",
+            deskripsi: "Melihat daftar dokumen SP3B beserta rincian pendapatan dan belanjanya",
+          },
+          {
+            kode: "sp3b:write",
+            nama: "Input, Ubah & Hapus Dokumen SP3B",
+            deskripsi: "Membuat dokumen SP3B baru, mengubah data, serta mengisi rincian pendapatan dan belanja",
+          },
+        ],
+      },
+      {
         menuKey: "spm-pembuatan",
         menuLabel: "Pembuatan SPM",
         menuHref: "/penatausahaan/spm/pembuatan",
@@ -576,6 +596,40 @@ export const RBAC_MODULE_GROUPS: MenuPermissionGroup[] = [
             deskripsi: "Mencatat nomor transaksi bank dan tanggal pencairan dana kas daerah",
           },
         ],
+      },
+      {
+        menuKey: "spb-pembuatan",
+        menuLabel: "Pembuatan SPB",
+        menuHref: "/penatausahaan/spb/pembuatan",
+        menuPermKode: "menu:penatausahaan:spb-pembuatan",
+        menuPermNama: "Tampilkan Menu Pembuatan SPB (Surat Pengesahan Belanja)",
+        modul: "penatausahaan",
+        actions: [
+          {
+            kode: "spb:read",
+            nama: "Lihat Dokumen SPB",
+            deskripsi: "Melihat daftar dokumen SPB (trhsp2b)",
+          },
+          {
+            kode: "spb:write",
+            nama: "Input, Ubah & Hapus Dokumen SPB",
+            deskripsi: "Menerbitkan SPB dari SP3B serta mengubah/menghapus dokumen SPB yang belum diverifikasi",
+          },
+          {
+            kode: "spb:verify",
+            nama: "Verifikasi Dokumen SPB",
+            deskripsi: "Memverifikasi atau membatalkan verifikasi dokumen SPB (verif = 1 / 0)",
+          },
+        ],
+      },
+      {
+        menuKey: "spb-register",
+        menuLabel: "Register SPB",
+        menuHref: "/penatausahaan/spb/register",
+        menuPermKode: "menu:penatausahaan:spb-register",
+        menuPermNama: "Tampilkan Menu Register SPB (Laporan)",
+        modul: "penatausahaan",
+        actions: [],
       },
     ],
   },

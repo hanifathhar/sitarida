@@ -98,6 +98,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/penatausahaan/spp/up-kkpd": "SURAT PERMINTAAN PEMBAYARAN - UP KKPD (SPP-UP KKPD)",
   "/penatausahaan/spp/gu-kkpd": "SURAT PERMINTAAN PEMBAYARAN - GU KKPD (SPP-GU KKPD)",
   "/penatausahaan/spp/register": "BUKU REGISTER SURAT PERMINTAAN PEMBAYARAN (REGISTER SPP)",
+  "/penatausahaan/sp3b": "SURAT PERMINTAAN PENGESAHAN PENDAPATAN DAN BELANJA (SP3B)",
   "/penatausahaan/spm": "PEMBUATAN SURAT PERINTAH MEMBAYAR (SPM)",
   "/penatausahaan/spm/pembuatan": "PEMBUATAN SURAT PERINTAH MEMBAYAR (SPM)",
   "/penatausahaan/spm/pemeriksaan": "PEMERIKSAAN SURAT PERINTAH MEMBAYAR (SPM)",
@@ -116,6 +117,8 @@ const PAGE_TITLES: Record<string, string> = {
   "/penatausahaan/sp2d/verifikasi": "VERIFIKASI & PENGESAHAN DOKUMEN SP2D",
   "/penatausahaan/sp2d/register": "BUKU REGISTER SURAT PERINTAH PENCAIRAN DANA (REGISTER SP2D)",
   "/penatausahaan/sp2d/monitoring": "MONITORING PENCAIRAN DANA SP2D (BANK RKUD)",
+  "/penatausahaan/spb/pembuatan": "PEMBUATAN SURAT PENGESAHAN BELANJA (SPB)",
+  "/penatausahaan/spb/register": "BUKU REGISTER SURAT PENGESAHAN BELANJA (REGISTER SPB)",
   "/penatausahaan/bud": "BENDAHARA UMUM DAERAH (BUD)",
   "/penatausahaan/bud/penerimaan": "PENERIMAAN KAS DAERAH (BUD)",
   "/penatausahaan/bud/pengeluaran": "PENGELUARAN DAERAH (DAFTAR SP2D CAIR)",
@@ -211,6 +214,9 @@ export default function AppShell({
   const [sp2dDropdownOpen, setSp2dDropdownOpen] = useState(() =>
     pathname.startsWith("/penatausahaan/sp2d")
   );
+  const [spbDropdownOpen, setSpbDropdownOpen] = useState(() =>
+    pathname.startsWith("/penatausahaan/spb")
+  );
   const [budDropdownOpen, setBudDropdownOpen] = useState(() =>
     pathname.startsWith("/penatausahaan/bud")
   );
@@ -247,6 +253,9 @@ export default function AppShell({
     }
     if (pathname.startsWith("/penatausahaan/sp2d")) {
       setSp2dDropdownOpen(true);
+    }
+    if (pathname.startsWith("/penatausahaan/spb")) {
+      setSpbDropdownOpen(true);
     }
     if (pathname.startsWith("/penatausahaan/bud")) {
       setBudDropdownOpen(true);
@@ -355,6 +364,12 @@ export default function AppShell({
           can("penatausahaan:up:manage") ||
           isSuperadmin))
   );
+
+  const canAccessSp3b =
+    can("menu:penatausahaan:sp3b") ||
+    can("sp3b:read") ||
+    can("sp3b:write") ||
+    isSuperadmin;
 
   // Modul Pengajuan: Khusus peran Superadmin (kode 0), PPTK (kode 9), dan PA/KPA (kode 7)
   const isPengajuanRoleAuthorized =
@@ -568,6 +583,26 @@ export default function AppShell({
     session.roleKode === "3" ||
     session.roleKode === "SUPERADMIN" ||
     isSuperadmin;
+
+  const spbSubMenus = [
+    {
+      label: "Pembuatan SPB",
+      href: "/penatausahaan/spb/pembuatan",
+      perm: "menu:penatausahaan:spb-pembuatan",
+    },
+    {
+      label: "Register SPB",
+      href: "/penatausahaan/spb/register",
+      perm: "menu:penatausahaan:spb-register",
+    },
+  ].filter(
+    (m) =>
+      can(m.perm) ||
+      can("spb:read") ||
+      can("spb:write") ||
+      can("spb:verify") ||
+      isSuperadmin
+  );
 
   const budSubMenus = [
     {
@@ -1119,7 +1154,9 @@ export default function AppShell({
             pengajuanSubMenus.length > 0 ||
             sppSubMenus.length > 0 ||
             spmSubMenus.length > 0 ||
+            canAccessSp3b ||
             sp2dSubMenus.length > 0 ||
+            spbSubMenus.length > 0 ||
             budSubMenus.length > 0 ||
             bendaharaSubMenus.length > 0) && (
               <div className="bg-[#8E1B24] rounded-xl p-2 space-y-1.5 shadow-sm border border-red-400/15">
@@ -1307,6 +1344,28 @@ export default function AppShell({
                       </div>
                     )}
 
+                    {/* SUB-MENU SP3B (DI BAWAH MENU SPM) */}
+                    {canAccessSp3b && (
+                      <Link
+                        href="/penatausahaan/sp3b"
+                        onClick={() => setSidebarOpen(false)}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
+                          pathname.startsWith("/penatausahaan/sp3b")
+                            ? "bg-white text-[#88131A] font-bold shadow-sm"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                        }`}
+                      >
+                        <FileSpreadsheet
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            pathname.startsWith("/penatausahaan/sp3b")
+                              ? "text-[#88131A]"
+                              : "text-amber-200"
+                          }`}
+                        />
+                        <span>SP3B</span>
+                      </Link>
+                    )}
+
                     {/* SUB-MENU DROPDOWN SP2D (KHUSUS BUD & PERBENDAHARAAN) */}
                     {sp2dSubMenus.length > 0 && (
                       <div className="space-y-1 pt-0.5">
@@ -1345,6 +1404,58 @@ export default function AppShell({
                                   <span
                                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
                                       }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* SUB-MENU DROPDOWN SPB (SURAT PENGESAHAN BELANJA) */}
+                    {spbSubMenus.length > 0 && (
+                      <div className="space-y-1 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setSpbDropdownOpen((prev) => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${
+                            pathname.startsWith("/penatausahaan/spb")
+                              ? "bg-[#7A121A] text-white font-bold"
+                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <FileCheck2 className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                            <span>SPB</span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${
+                              spbDropdownOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+
+                        {spbDropdownOpen && (
+                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
+                            {spbSubMenus.map((sub) => {
+                              const active = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${
+                                    active
+                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      active ? "bg-[#88131A]" : "bg-red-300/60"
+                                    }`}
                                   />
                                   <span className="truncate">{sub.label}</span>
                                 </Link>

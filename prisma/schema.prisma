@@ -109,6 +109,8 @@ model Opd {
   spdList           Spd[]
   penetapanUpList   PenetapanUp[]
   sppList           Trhspp[]
+  sp3bList          Trhsp3b[]
+  sp2bList          Trhsp2b[]
   spmList           Trhspm[]
   sp2dList          Trhsp2d[]
   kasinList         Trhkasin[]
@@ -863,6 +865,134 @@ model Trdspp {
   @@index([sppId])
   @@index([tahunAnggaran, kd_skpd, kd_sub_kegiatan, kd_rek6])
   @@map("trdspp")
+}
+
+// ==========================================
+// SP3B (SURAT PERMINTAAN PENGESAHAN PENDAPATAN DAN BELANJA)
+// ==========================================
+
+model Trhsp3b {
+  id            String   @id @default(uuid())
+  tahunAnggaran Int
+  no_sp3b       String
+  tgl_sp3b      DateTime
+  kd_skpd       String
+  nm_skpd       String
+  opdId         String
+  kd_unit       String?
+  nm_unit       String?
+  unitKerjaId   String?
+  keterangan    String?  @db.Text
+  bulan         Int?
+  tahap         String   // 1, 2, 3, 4
+  pendapatan    Decimal  @default(0) @db.Decimal(18, 2)
+  belanja       Decimal  @default(0) @db.Decimal(18, 2)
+  jenis         String   // JKN, BOK, BOS
+  status        String   @default("0") // 0 = Belum SP2B, 1 = Sudah SP2B
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  opd               Opd                  @relation(fields: [opdId], references: [id], onDelete: Cascade)
+  rincianPendapatan Trdsp3bPendapatan[]
+  rincianBelanja    Trdsp3bBelanja[]
+  sp2bList          Trhsp2b[]
+
+  @@unique([tahunAnggaran, no_sp3b])
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([jenis])
+  @@index([status])
+  @@map("trhsp3b")
+}
+
+model Trdsp3bPendapatan {
+  id              String   @id @default(uuid())
+  sp3bId          String
+  tahunAnggaran   Int
+  no_sp3b         String
+  tgl_sp3b        DateTime
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  kd_sub_kegiatan String?
+  nm_sub_kegiatan String?
+  kd_rek6         String
+  nm_rek6         String
+  nilai           Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sp3b Trhsp3b @relation(fields: [sp3bId], references: [id], onDelete: Cascade)
+
+  @@index([sp3bId])
+  @@index([tahunAnggaran, kd_skpd, kd_rek6])
+  @@map("trdsp3b_pendapatan")
+}
+
+model Trdsp3bBelanja {
+  id              String   @id @default(uuid())
+  sp3bId          String
+  tahunAnggaran   Int
+  no_sp3b         String
+  tgl_sp3b        DateTime
+  kd_skpd         String
+  nm_skpd         String
+  kd_unit         String?
+  nm_unit         String?
+  kd_sub_kegiatan String
+  nm_sub_kegiatan String
+  kd_rek6         String
+  nm_rek6         String
+  nilai           Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sp3b Trhsp3b @relation(fields: [sp3bId], references: [id], onDelete: Cascade)
+
+  @@index([sp3bId])
+  @@index([tahunAnggaran, kd_skpd, kd_sub_kegiatan, kd_rek6])
+  @@map("trdsp3b_belanja")
+}
+
+// ==========================================
+// SPB / SP2B (SURAT PENGESAHAN BELANJA)
+// ==========================================
+
+model Trhsp2b {
+  id            String   @id @default(uuid())
+  tahunAnggaran Int
+  no_sp2b       String
+  tgl_sp2b      DateTime
+  sp3bId        String?
+  no_sp3b       String
+  tgl_sp3b      DateTime?
+  opdId         String
+  kd_skpd       String
+  nm_skpd       String
+  unitKerjaId   String?
+  kd_unit       String?
+  nm_unit       String?
+  keterangan    String?  @db.Text
+  bulan         Int?
+  tahap         String   // 1, 2, 3, 4
+  pendapatan    Decimal  @default(0) @db.Decimal(18, 2)
+  belanja       Decimal  @default(0) @db.Decimal(18, 2)
+  jenis         String   // JKN, BOK, BOS
+  verif         String   @default("0") // 0 = Belum Verifikasi, 1 = Terverifikasi
+  tgl_verif     DateTime?
+  verifikatorNama String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  opd  Opd      @relation(fields: [opdId], references: [id], onDelete: Cascade)
+  sp3b Trhsp3b? @relation(fields: [sp3bId], references: [id], onDelete: SetNull)
+
+  @@unique([tahunAnggaran, no_sp2b])
+  @@index([tahunAnggaran, kd_skpd])
+  @@index([sp3bId])
+  @@index([jenis])
+  @@index([verif])
+  @@map("trhsp2b")
 }
 
 model Trhspm {
