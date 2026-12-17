@@ -1015,8 +1015,8 @@ export default function Sp3bManagementView() {
                 </span>
                 {[
                   { key: "ALL", label: "Semua" },
-                  { key: "0", label: "Belum SP2B (0)" },
-                  { key: "1", label: "Sudah SP2B (1)" },
+                  { key: "0", label: "Belum Disahkan" },
+                  { key: "1", label: "Sudah Disahkan" },
                 ].map((st) => (
                   <button
                     key={st.key}
@@ -1167,11 +1167,11 @@ export default function Sp3bManagementView() {
                             {item.status === "1" ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                                 <Lock className="w-3 h-3" />
-                                Sudah SP2B
+                                Sudah Disahkan
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
-                                Belum SP2B
+                                Belum Disahkan
                               </span>
                             )}
                           </td>
@@ -1236,7 +1236,7 @@ export default function Sp3bManagementView() {
                 <span>
                   {editingId
                     ? isLocked
-                      ? "Detail Dokumen SP3B (Sudah SP2B)"
+                      ? "Detail Dokumen SP3B"
                       : "Ubah Dokumen SP3B"
                     : "Formulir Pembuatan Dokumen SP3B"}
                 </span>
@@ -1249,11 +1249,11 @@ export default function Sp3bManagementView() {
               {formHeader.status === "1" ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200">
                   <Lock className="w-3.5 h-3.5" />
-                  Status: 1 (Sudah SP2B)
+                  Status: Sudah Disahkan
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
-                  Status: 0 (Belum SP2B)
+                  Status: Belum Disahkan
                 </span>
               )}
               <button
