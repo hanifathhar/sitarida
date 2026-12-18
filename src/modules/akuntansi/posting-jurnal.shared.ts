@@ -6,6 +6,7 @@ export type JenisJurnal =
   | "penetapan"
   | "penerimaan"
   | "sp2d"
+  | "spb"
   | "spj"
   | "setor-sisa-kas"
   | "penerimaan-barang"
@@ -23,6 +24,8 @@ export interface SumberJurnalItem {
   rekening: string;
   jenisLabel: string;
   nilai: number;
+  pendapatan?: number;
+  belanja?: number;
   statusSumber: string;
   statusPosting: "BELUM" | "SUDAH";
 }
@@ -39,6 +42,7 @@ const JENIS_TO_PERM: Record<JenisJurnal, string> = {
   penetapan: "menu:akuntansi:jurnal-penetapan",
   penerimaan: "menu:akuntansi:jurnal-penerimaan",
   sp2d: "menu:akuntansi:jurnal-sp2d",
+  spb: "menu:akuntansi:jurnal-spb",
   spj: "menu:akuntansi:jurnal-spj",
   "setor-sisa-kas": "menu:akuntansi:jurnal-setor-sisa",
   "penerimaan-barang": "menu:akuntansi:jurnal-penerimaan-barang",

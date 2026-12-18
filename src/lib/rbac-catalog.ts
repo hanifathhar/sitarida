@@ -929,6 +929,15 @@ export const RBAC_MODULE_GROUPS: MenuPermissionGroup[] = [
         actions: [],
       },
       {
+        menuKey: "akuntansi-jurnal-spb",
+        menuLabel: "Jurnal SPB",
+        menuHref: "/akuntansi/posting-jurnal/spb",
+        menuPermKode: "menu:akuntansi:jurnal-spb",
+        menuPermNama: "Tampilkan Menu Jurnal SPB",
+        modul: "akuntansi",
+        actions: [],
+      },
+      {
         menuKey: "akuntansi-jurnal-spj",
         menuLabel: "Jurnal SPJ UP/GU/TU",
         menuHref: "/akuntansi/posting-jurnal/spj",

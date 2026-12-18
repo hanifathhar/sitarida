@@ -133,6 +133,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/akuntansi/posting-jurnal/penetapan": "POSTING JURNAL PENETAPAN",
   "/akuntansi/posting-jurnal/penerimaan": "POSTING JURNAL PENERIMAAN",
   "/akuntansi/posting-jurnal/sp2d": "POSTING JURNAL SP2D",
+  "/akuntansi/posting-jurnal/spb": "POSTING JURNAL SPB (SURAT PENGESAHAN BELANJA)",
   "/akuntansi/posting-jurnal/spj": "POSTING JURNAL SPJ UP/GU/TU",
   "/akuntansi/posting-jurnal/setor-sisa-kas": "POSTING JURNAL SETOR SISA KAS / PENGEMBALIAN",
   "/akuntansi/posting-jurnal/penerimaan-barang": "POSTING JURNAL PENERIMAAN BARANG",
@@ -691,6 +692,11 @@ export default function AppShell({
       label: "Jurnal SP2D",
       href: "/akuntansi/posting-jurnal/sp2d",
       perm: "menu:akuntansi:jurnal-sp2d",
+    },
+    {
+      label: "Jurnal SPB",
+      href: "/akuntansi/posting-jurnal/spb",
+      perm: "menu:akuntansi:jurnal-spb",
     },
     {
       label: "Jurnal SPJ UP/GU/TU",

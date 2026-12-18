@@ -8,6 +8,7 @@ import {
   postJurnalPenetapan,
   postJurnalPenerimaan,
   postJurnalSp2d,
+  postJurnalSpb,
   postJurnalSpj,
   postJurnalSetorSisa,
   postJurnalPenerimaanBarang,
@@ -15,6 +16,7 @@ import {
   unpostJurnalPenetapan,
   unpostJurnalPenerimaan,
   unpostJurnalSp2d,
+  unpostJurnalSpb,
   unpostJurnalSpj,
   unpostJurnalSetorSisa,
   unpostJurnalPenerimaanBarang,
@@ -25,6 +27,7 @@ const VALID_JENIS: JenisJurnal[] = [
   "penetapan",
   "penerimaan",
   "sp2d",
+  "spb",
   "spj",
   "setor-sisa-kas",
   "penerimaan-barang",
@@ -139,7 +142,9 @@ export async function POST(req: NextRequest) {
           ? "penerimaan"
           : jenis === "sp2d"
             ? "SP2D"
-            : jenis === "spj"
+            : jenis === "spb"
+              ? "SPB"
+              : jenis === "spj"
               ? "SPJ UP/GU/TU"
               : jenis === "penerimaan-barang"
                 ? "Penerimaan Barang"
@@ -155,7 +160,9 @@ export async function POST(req: NextRequest) {
             ? await unpostJurnalPenerimaan(session, ids)
             : jenis === "sp2d"
               ? await unpostJurnalSp2d(session, ids)
-              : jenis === "spj"
+              : jenis === "spb"
+                ? await unpostJurnalSpb(session, ids)
+                : jenis === "spj"
                 ? await unpostJurnalSpj(session, ids)
                 : jenis === "penerimaan-barang"
                   ? await unpostJurnalPenerimaanBarang(session, ids)
@@ -176,7 +183,9 @@ export async function POST(req: NextRequest) {
           ? await postJurnalPenerimaan(session, ids)
           : jenis === "sp2d"
             ? await postJurnalSp2d(session, ids)
-            : jenis === "spj"
+            : jenis === "spb"
+              ? await postJurnalSpb(session, ids)
+              : jenis === "spj"
               ? await postJurnalSpj(session, ids)
               : jenis === "penerimaan-barang"
                 ? await postJurnalPenerimaanBarang(session, ids)

@@ -9,6 +9,7 @@ import {
 import { listSumberJurnalPenetapan } from "./posting-jurnal-penetapan.service";
 import { listSumberJurnalPenerimaan } from "./posting-jurnal-penerimaan.service";
 import { listSumberJurnalSp2d } from "./posting-jurnal-sp2d.service";
+import { listSumberJurnalSpb } from "./posting-jurnal-spb.service";
 import { listSumberJurnalSpj } from "./posting-jurnal-spj.service";
 import { listSumberJurnalSetorSisa } from "./posting-jurnal-setor-sisa.service";
 import { listSumberJurnalPenerimaanBarang } from "./posting-jurnal-penerimaan-barang.service";
@@ -32,6 +33,10 @@ export {
   postJurnalSp2d,
   unpostJurnalSp2d,
 } from "./posting-jurnal-sp2d.service";
+export {
+  postJurnalSpb,
+  unpostJurnalSpb,
+} from "./posting-jurnal-spb.service";
 export {
   postJurnalSpj,
   unpostJurnalSpj,
@@ -81,6 +86,8 @@ export async function listSumberJurnal(
     items = await listSumberJurnalPenerimaan(filterParams);
   } else if (jenis === "sp2d") {
     items = await listSumberJurnalSp2d(filterParams);
+  } else if (jenis === "spb") {
+    items = await listSumberJurnalSpb(filterParams);
   } else if (jenis === "spj") {
     items = await listSumberJurnalSpj(filterParams);
   } else if (jenis === "setor-sisa-kas") {
@@ -144,6 +151,8 @@ export async function getDetailJurnal(
       select: { no_terima: true, no_sp2d: true },
     });
     noVoucher = `${(sp2d?.no_terima || params.nomor).trim()}/2`;
+  } else if (params.jenis === "spb") {
+    noVoucher = `${params.nomor.trim()}/14`;
   } else if (params.jenis === "spj" || params.jenis === "setor-sisa-kas") {
     noVoucher = `${params.nomor.trim()}/6`;
   } else if (params.jenis === "penerimaan-barang") {

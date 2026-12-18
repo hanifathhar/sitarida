@@ -128,6 +128,7 @@ function PostingJurnalContent({
     jenis === "penetapan" ||
     jenis === "penerimaan" ||
     jenis === "sp2d" ||
+    jenis === "spb" ||
     jenis === "spj" ||
     jenis === "setor-sisa-kas" ||
     jenis === "penerimaan-barang" ||
@@ -532,7 +533,14 @@ function PostingJurnalContent({
                 <th className="px-3.5 py-3 min-w-[240px]">Uraian / Keterangan</th>
                 <th className="px-3.5 py-3 min-w-[200px]">Rekening / Referensi</th>
                 <th className="px-3.5 py-3 w-36">Jenis / Sumber</th>
-                <th className="px-3.5 py-3 text-right whitespace-nowrap">Nilai (Rp)</th>
+                {jenis === "spb" ? (
+                  <>
+                    <th className="px-3.5 py-3 text-right whitespace-nowrap">Pendapatan (Rp)</th>
+                    <th className="px-3.5 py-3 text-right whitespace-nowrap">Belanja (Rp)</th>
+                  </>
+                ) : (
+                  <th className="px-3.5 py-3 text-right whitespace-nowrap">Nilai (Rp)</th>
+                )}
                 <th className="px-3.5 py-3 text-center w-36">Status Posting</th>
                 {canPost && <th className="px-3.5 py-3 text-center w-32">Aksi</th>}
               </tr>
@@ -586,9 +594,20 @@ function PostingJurnalContent({
                         {item.jenisLabel}
                       </span>
                     </td>
-                    <td className="px-3.5 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap tabular-nums">
-                      {formatAngka(item.nilai)}
-                    </td>
+                    {jenis === "spb" ? (
+                      <>
+                        <td className="px-3.5 py-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap tabular-nums">
+                          {formatAngka(item.pendapatan || 0)}
+                        </td>
+                        <td className="px-3.5 py-3 text-right font-mono font-bold text-amber-700 whitespace-nowrap tabular-nums">
+                          {formatAngka(item.belanja || 0)}
+                        </td>
+                      </>
+                    ) : (
+                      <td className="px-3.5 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                        {formatAngka(item.nilai)}
+                      </td>
+                    )}
                     <td className="px-3.5 py-3 text-center">
                       {item.statusPosting === "SUDAH" ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
