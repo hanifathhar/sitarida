@@ -775,7 +775,7 @@ export default function SpbManagementView() {
             <div className="flex items-center justify-between border-b border-slate-100 p-5">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Pilih Dokumen SP3B (Belum SP2B)
+                  Pilih Dokumen SP3B
                 </h3>
                 <p className="text-xs text-slate-500">
                   Menampilkan dokumen SP3B untuk diterbitkan SPB.

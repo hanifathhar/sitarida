@@ -220,8 +220,8 @@ export default function SpbRegisterView() {
       filteredItems.length === 0
         ? `<tr><td colspan="9" style="text-align:center;padding:16px;">Tidak ada data SPB.</td></tr>`
         : filteredItems
-            .map(
-              (r, idx) => `
+          .map(
+            (r, idx) => `
           <tr>
             <td style="text-align:center;">${idx + 1}</td>
             <td style="text-align:center;">${escapeHtml(formatTanggalIndo(r.tgl_sp2b))}</td>
@@ -243,8 +243,8 @@ export default function SpbRegisterView() {
             <td style="text-align:right;font-weight:600;">${escapeHtml(formatRupiah(r.belanja))}</td>
             <td style="text-align:center;">${r.verif === "1" ? "Terverifikasi" : "Belum"}</td>
           </tr>`
-            )
-            .join("");
+          )
+          .join("");
 
     const printHtml = `<!DOCTYPE html>
 <html>
@@ -425,9 +425,6 @@ export default function SpbRegisterView() {
             <h1 className="mt-1.5 text-xl font-black text-slate-900 tracking-tight">
               Buku Register Surat Pengesahan Belanja (SPB)
             </h1>
-            <p className="text-xs text-slate-500">
-              Rekapitulasi penerbitan SPB (trhsp2b) lengkap dengan pratinjau cetak resmi A4 Landscape.
-            </p>
           </div>
 
           <div className="flex items-center gap-2">

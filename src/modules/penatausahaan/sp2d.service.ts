@@ -159,17 +159,47 @@ export async function getPejabatBudList() {
           nama: true,
         },
       },
+      roleAssignments: {
+        where: {
+          OR: [
+            { role: { kode: "1" } },
+            { role: { nama: { contains: "BUD", mode: "insensitive" } } },
+          ],
+        },
+        select: {
+          jabatan: true,
+          isPrimary: true,
+          role: {
+            select: {
+              kode: true,
+              nama: true,
+            },
+          },
+        },
+        orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+      },
     },
     orderBy: { namaLengkap: "asc" },
   });
 
-  return users.map((u) => ({
-    id: u.id,
-    nama: u.namaLengkap,
-    nip: u.nip || "",
-    jabatan: u.jabatan || "Kuasa Bendahara Umum Daerah (BUD)",
-    roleNama: u.role.nama,
-  }));
+  return users.map((u) => {
+    const budAssignment =
+      u.roleAssignments.find((ra) => ra.jabatan && ra.jabatan.trim()) ||
+      u.roleAssignments[0];
+    const resolvedJabatan =
+      budAssignment?.jabatan?.trim() ||
+      u.jabatan?.trim() ||
+      budAssignment?.role?.nama ||
+      "Kuasa Bendahara Umum Daerah (BUD)";
+
+    return {
+      id: u.id,
+      nama: u.namaLengkap,
+      nip: u.nip || "",
+      jabatan: resolvedJabatan,
+      roleNama: budAssignment?.role?.nama || u.role.nama,
+    };
+  });
 }
 
 /**
