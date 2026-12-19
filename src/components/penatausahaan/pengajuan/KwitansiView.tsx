@@ -203,7 +203,12 @@ function terbilang(n: number): string {
   );
 }
 
-export default function KwitansiView() {
+export default function KwitansiView({
+  mode = "KWITANSI",
+}: {
+  mode?: "KWITANSI" | "UPLOAD_TRANSFER";
+}) {
+  const isUploadTransfer = mode === "UPLOAD_TRANSFER";
   // Navigation Steps: 1: Pilih OPD -> 2: Pilih Unit -> 3: Daftar Kuitansi -> 4: Form Input Kuitansi
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -228,7 +233,9 @@ export default function KwitansiView() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("SEMUA");
-  const [selectedBeban, setSelectedBeban] = useState("SEMUA");
+  const [selectedBeban, setSelectedBeban] = useState(
+    isUploadTransfer ? "MULTI" : "SEMUA"
+  );
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -264,7 +271,9 @@ export default function KwitansiView() {
   const [selectedSubKegiatan, setSelectedSubKegiatan] = useState<any>(null);
   const [formRekeningList, setFormRekeningList] = useState<any[]>([]);
   const [selectedRekening, setSelectedRekening] = useState<any>(null);
-  const [formJnsBeban, setFormJnsBeban] = useState("UP");
+  const [formJnsBeban, setFormJnsBeban] = useState(
+    isUploadTransfer ? "MULTI" : "UP"
+  );
   const [formUraian, setFormUraian] = useState("");
   const [formNilaiBruto, setFormNilaiBruto] = useState<number | string>("");
 
@@ -883,7 +892,11 @@ export default function KwitansiView() {
         q.set("unitKerjaId", selectedUnit.id);
       }
       if (selectedStatus && selectedStatus !== "SEMUA") q.set("status", selectedStatus);
-      if (selectedBeban && selectedBeban !== "SEMUA") q.set("jns_beban", selectedBeban);
+      if (isUploadTransfer) {
+        q.set("jns_beban", "MULTI");
+      } else if (selectedBeban && selectedBeban !== "SEMUA") {
+        q.set("jns_beban", selectedBeban);
+      }
       if (search) q.set("q", search);
       if (startDate) q.set("tglMulai", startDate);
       if (endDate) q.set("tglSelesai", endDate);
@@ -948,7 +961,7 @@ export default function KwitansiView() {
     setSisaDanaInfo(null);
     setFormNoBuktiPengadaan("");
     setPengadaanOptions([]);
-    setFormJnsBeban("UP");
+    setFormJnsBeban(isUploadTransfer ? "MULTI" : "UP");
     setFormUraian("");
     setFormNilaiBruto("");
     setFormPenerimaList([]);
@@ -1067,11 +1080,11 @@ export default function KwitansiView() {
   // Submit Save Kuitansi
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSubKegiatan) {
+    if (!isUploadTransfer && !selectedSubKegiatan) {
       alert("Pilih Sub Kegiatan terlebih dahulu.");
       return;
     }
-    if (!selectedRekening) {
+    if (!isUploadTransfer && !selectedRekening) {
       alert("Pilih Kode Rekening Belanja terlebih dahulu.");
       return;
     }
@@ -1125,15 +1138,15 @@ export default function KwitansiView() {
         nm_skpd: targetOpd?.nm_skpd,
         kd_unit: targetUnit?.kd_unit || null,
         nm_unit: targetUnit?.nm_unit || null,
-        kd_program: selectedSubKegiatan.kd_program || null,
-        nm_program: selectedSubKegiatan.nm_program || null,
-        kd_kegiatan: selectedSubKegiatan.kd_kegiatan || null,
-        nm_kegiatan: selectedSubKegiatan.nm_kegiatan || null,
-        kd_sub_kegiatan: selectedSubKegiatan.kd_sub_kegiatan,
-        nm_sub_kegiatan: selectedSubKegiatan.nm_sub_kegiatan,
-        kd_rek6: selectedRekening.kd_rek6,
-        nm_rek6: selectedRekening.nm_rek6,
-        jns_beban: formJnsBeban,
+        kd_program: selectedSubKegiatan?.kd_program || null,
+        nm_program: selectedSubKegiatan?.nm_program || null,
+        kd_kegiatan: selectedSubKegiatan?.kd_kegiatan || null,
+        nm_kegiatan: selectedSubKegiatan?.nm_kegiatan || null,
+        kd_sub_kegiatan: selectedSubKegiatan?.kd_sub_kegiatan || "",
+        nm_sub_kegiatan: selectedSubKegiatan?.nm_sub_kegiatan || "",
+        kd_rek6: selectedRekening?.kd_rek6 || "",
+        nm_rek6: selectedRekening?.nm_rek6 || "",
+        jns_beban: isUploadTransfer ? "MULTI" : formJnsBeban,
         uraian: formUraian,
         nilai: bruto,
         paKpaUserId: formPaKpa.userId || null,
@@ -1338,18 +1351,18 @@ export default function KwitansiView() {
     setEditingPenerimaIndex(null);
     setMsPenerimaSearch("");
     setSelectedMsPenerimaId(null);
-    setPenerimaModalView("list");
+    setPenerimaModalView(isUploadTransfer ? "form" : "list");
     const sisaNilai = Math.max(
       0,
       Number(formNilaiBruto || 0) -
       formPenerimaList.reduce((acc, curr) => acc + Number(curr.nilai || 0), 0)
     );
     setPenerimaFormState({
-      nm_penerima: "",
-      nm_bank_penerima: "Bank Sumut",
+      nm_penerima: isUploadTransfer ? selectedOpd?.nm_skpd || "" : "",
+      nm_bank_penerima: isUploadTransfer ? "80002 Multi Transfer" : "Bank Sumut",
       no_rek_penerima: "",
       npwp_penerima: "",
-      an_rekening: "",
+      an_rekening: isUploadTransfer ? selectedOpd?.nm_skpd || "" : "",
       nilai: sisaNilai > 0 ? sisaNilai : Number(formNilaiBruto || 0),
       keterangan: "",
     });
@@ -1525,14 +1538,16 @@ export default function KwitansiView() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-rose-100 text-[#88131A] border-rose-200">
-                PENGAJUAN KUITANSI
+                {isUploadTransfer ? "UPLOAD TRANSFER" : "PENGAJUAN KUITANSI"}
               </span>
               <span className="text-xs text-slate-500 font-medium">
                 Tahun Anggaran {tahunAnggaran}
               </span>
             </div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              Kuitansi Pengajuan Belanja Daerah
+              {isUploadTransfer
+                ? "Upload Transfer (Multi Transfer)"
+                : "Kuitansi Pengajuan Belanja Daerah"}
             </h1>
           </div>
 
@@ -1566,8 +1581,16 @@ export default function KwitansiView() {
           {[
             { step: 1, label: "1. Pilih OPD", icon: Building2 },
             { step: 2, label: "2. Pilih Unit", icon: GitBranch },
-            { step: 3, label: "3. Daftar Kuitansi", icon: Receipt },
-            { step: 4, label: "4. Pengisian Kuitansi", icon: FileText },
+            {
+              step: 3,
+              label: isUploadTransfer ? "3. Daftar Upload Transfer" : "3. Daftar Kuitansi",
+              icon: Receipt,
+            },
+            {
+              step: 4,
+              label: isUploadTransfer ? "4. Pengisian Upload Transfer" : "4. Pengisian Kuitansi",
+              icon: FileText,
+            },
           ].map((s) => {
             const isDone = currentStep > s.step;
             const isCurrent = currentStep === s.step;
@@ -1927,31 +1950,33 @@ export default function KwitansiView() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
 
                 {/* Jenis Beban */}
-                <div className="space-y-1.5">
-                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wide">
-                    <Wallet className="w-3.5 h-3.5 text-rose-500" />
-                    Jenis Beban
-                  </label>
-                  <select
-                    value={selectedBeban}
-                    onChange={(e) => {
-                      setSelectedBeban(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    className="w-full h-10 px-3 text-xs font-semibold text-slate-700
-                    bg-white border border-slate-200 rounded-xl shadow-sm
-                    hover:border-rose-300 focus:border-rose-500
-                    focus:ring-2 focus:ring-rose-100 outline-none
-                    transition-all duration-200 cursor-pointer"
-                  >
-                    <option value="SEMUA">Semua Beban</option>
-                    <option value="UP">UP - Uang Persediaan</option>
-                    <option value="GU">GU - Ganti Uang</option>
-                    <option value="TU">TU - Tambah Uang</option>
-                    <option value="LS">LS - Langsung</option>
-                    <option value="KKPD">KKPD - Kartu Kredit Pemerintah</option>
-                  </select>
-                </div>
+                {!isUploadTransfer && (
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wide">
+                      <Wallet className="w-3.5 h-3.5 text-rose-500" />
+                      Jenis Beban
+                    </label>
+                    <select
+                      value={selectedBeban}
+                      onChange={(e) => {
+                        setSelectedBeban(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full h-10 px-3 text-xs font-semibold text-slate-700
+                      bg-white border border-slate-200 rounded-xl shadow-sm
+                      hover:border-rose-300 focus:border-rose-500
+                      focus:ring-2 focus:ring-rose-100 outline-none
+                      transition-all duration-200 cursor-pointer"
+                    >
+                      <option value="SEMUA">Semua Beban</option>
+                      <option value="UP">UP - Uang Persediaan</option>
+                      <option value="GU">GU - Ganti Uang</option>
+                      <option value="TU">TU - Tambah Uang</option>
+                      <option value="LS">LS - Langsung</option>
+                      <option value="KKPD">KKPD - Kartu Kredit Pemerintah</option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Status Kuitansi */}
                 <div className="space-y-1.5">
@@ -2060,13 +2085,23 @@ export default function KwitansiView() {
                 <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-3 w-10 text-center">No</th>
-                    <th className="py-3 px-3 min-w-[140px]">No. Kuitansi & Tgl</th>
-                    <th className="py-3 px-3 min-w-[200px]">Sub Kegiatan & Rekening</th>
+                    <th className="py-3 px-3 min-w-[140px]">
+                      {isUploadTransfer ? "No. Transfer & Tgl" : "No. Kuitansi & Tgl"}
+                    </th>
+                    {!isUploadTransfer && (
+                      <th className="py-3 px-3 min-w-[200px]">Sub Kegiatan & Rekening</th>
+                    )}
                     <th className="py-3 px-3 min-w-[220px]">Uraian Pembayaran</th>
                     <th className="py-3 px-3 min-w-[170px]">Nama PPTK</th>
-                    <th className="py-3 px-3 text-right min-w-[120px]">Nilai Bruto</th>
-                    <th className="py-3 px-3 text-right min-w-[110px]">Potongan</th>
-                    <th className="py-3 px-3 text-right min-w-[120px]">Nilai Netto</th>
+                    {isUploadTransfer ? (
+                      <th className="py-3 px-3 text-right min-w-[125px]">Nilai Transfer</th>
+                    ) : (
+                      <>
+                        <th className="py-3 px-3 text-right min-w-[120px]">Nilai Bruto</th>
+                        <th className="py-3 px-3 text-right min-w-[110px]">Potongan</th>
+                        <th className="py-3 px-3 text-right min-w-[120px]">Nilai Netto</th>
+                      </>
+                    )}
                     <th className="py-3 px-3 text-center min-w-[130px]">Status</th>
                     <th className="py-3 px-3 text-center min-w-[120px]">Aksi</th>
                   </tr>
@@ -2104,18 +2139,20 @@ export default function KwitansiView() {
                             Beban {item.jns_beban}
                           </span>
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="text-gray-900 font-medium leading-tight">
-                            <span className="font-mono text-rose-700 text-[11px]">
-                              {item.kd_sub_kegiatan}
-                            </span>
-                            <div className="line-clamp-2">{item.nm_sub_kegiatan}</div>
-                          </div>
-                          <div className="text-gray-600 text-[11px] mt-1 pt-1 border-t border-gray-100">
-                            <span className="font-mono text-gray-500">{item.kd_rek6}</span> -{" "}
-                            {item.nm_rek6}
-                          </div>
-                        </td>
+                        {!isUploadTransfer && (
+                          <td className="py-3 px-3">
+                            <div className="text-gray-900 font-medium leading-tight">
+                              <span className="font-mono text-rose-700 text-[11px]">
+                                {item.kd_sub_kegiatan}
+                              </span>
+                              <div className="line-clamp-2">{item.nm_sub_kegiatan}</div>
+                            </div>
+                            <div className="text-gray-600 text-[11px] mt-1 pt-1 border-t border-gray-100">
+                              <span className="font-mono text-gray-500">{item.kd_rek6}</span> -{" "}
+                              {item.nm_rek6}
+                            </div>
+                          </td>
+                        )}
                         <td className="py-3 px-3">
                           <p className="text-gray-700 leading-snug line-clamp-3">{item.uraian}</p>
                         </td>
@@ -2129,15 +2166,23 @@ export default function KwitansiView() {
                           )}
                         </td>
 
-                        <td className="py-3 px-3 text-right font-semibold text-gray-900">
-                          {formatRupiah(Number(item.nilai))}
-                        </td>
-                        <td className="py-3 px-3 text-right font-medium text-rose-600">
-                          {formatRupiah(Number(item.nilai_potongan))}
-                        </td>
-                        <td className="py-3 px-3 text-right font-bold text-emerald-700">
-                          {formatRupiah(Number(item.nilai_bersih))}
-                        </td>
+                        {isUploadTransfer ? (
+                          <td className="py-3 px-3 text-right font-bold text-emerald-700">
+                            {formatRupiah(Number(item.nilai))}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="py-3 px-3 text-right font-semibold text-gray-900">
+                              {formatRupiah(Number(item.nilai))}
+                            </td>
+                            <td className="py-3 px-3 text-right font-medium text-rose-600">
+                              {formatRupiah(Number(item.nilai_potongan))}
+                            </td>
+                            <td className="py-3 px-3 text-right font-bold text-emerald-700">
+                              {formatRupiah(Number(item.nilai_bersih))}
+                            </td>
+                          </>
+                        )}
                         <td className="py-3 px-3 text-center">
                           {renderStatusBadge(item.status)}
                         </td>
@@ -2307,24 +2352,39 @@ export default function KwitansiView() {
                     <Wallet className="w-3.5 h-3.5 text-slate-400" />
                     Jenis Beban <span className="text-rose-500">*</span>
                   </label>
-                  <SearchableSelect
-                    options={jnsBebanOptions}
-                    value={formJnsBeban}
-                    onChange={(val) => setFormJnsBeban(val || "UP")}
-                    placeholder="Pilih Jenis Beban"
-                    searchPlaceholder="Cari jenis beban..."
-                    allowClear={false}
-                  />
+                  {isUploadTransfer ? (
+                    <input
+                      type="text"
+                      readOnly
+                      value="MULTI"
+                      className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-slate-100 text-slate-700"
+                    />
+                  ) : (
+                    <SearchableSelect
+                      options={jnsBebanOptions}
+                      value={formJnsBeban}
+                      onChange={(val) => setFormJnsBeban(val || "UP")}
+                      placeholder="Pilih Jenis Beban"
+                      searchPlaceholder="Cari jenis beban..."
+                      allowClear={false}
+                    />
+                  )}
                 </div>
               </div>
 
-              {/* Sub Kegiatan & Rekening dengan Tampilan Elegan Select2 */}
+              {/* Sub Kegiatan & Rekening dengan Tampilan Elegan Select2 (Tidak ditampilkan pada Upload Transfer) */}
+              {!isUploadTransfer && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5 text-[#88131A]" />
-                      Sub Kegiatan (Sesuai Penugasan PPTK) <span className="text-rose-500">*</span>
+                      Sub Kegiatan (Sesuai Penugasan PPTK){" "}
+                      {isUploadTransfer ? (
+                        <span className="text-[10px] font-normal text-slate-400">(Opsional)</span>
+                      ) : (
+                        <span className="text-rose-500">*</span>
+                      )}
                     </span>
                     <span className="text-[10px] text-slate-400 font-normal">
                       {formSubKegiatanList.length} Kegiatan Tersedia
@@ -2355,7 +2415,7 @@ export default function KwitansiView() {
                     searchPlaceholder="Cari kode atau nama sub kegiatan..."
                     emptyText="Tidak ada sub kegiatan yang cocok."
                     allowClear={true}
-                    required
+                    required={!isUploadTransfer}
                   />
                 </div>
 
@@ -2363,7 +2423,12 @@ export default function KwitansiView() {
                   <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Coins className="w-3.5 h-3.5 text-[#88131A]" />
-                      Kode Rekening Belanja (Objek 6) <span className="text-rose-500">*</span>
+                      Kode Rekening Belanja (Objek 6){" "}
+                      {isUploadTransfer ? (
+                        <span className="text-[10px] font-normal text-slate-400">(Opsional)</span>
+                      ) : (
+                        <span className="text-rose-500">*</span>
+                      )}
                     </span>
                     <span className="text-[10px] text-slate-400 font-normal">
                       {formRekeningList.length} Rekening
@@ -2393,10 +2458,11 @@ export default function KwitansiView() {
                     searchPlaceholder="Cari kode rekening atau nama belanja..."
                     emptyText="Tidak ada rekening belanja yang cocok."
                     allowClear={true}
-                    required
+                    required={!isUploadTransfer}
                   />
                 </div>
               </div>
+              )}
 
               {/* NOTIFIKASI SISA PENYEDIAAN DANA (SPD TERBIT - NILAI KUITANSI) */}
               {selectedSubKegiatan && selectedRekening && (
@@ -2576,7 +2642,7 @@ export default function KwitansiView() {
 
               {/* Ringkasan Finansial Card */}
               <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/70 border border-slate-200 space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className={`grid grid-cols-1 ${isUploadTransfer ? "md:grid-cols-2" : "md:grid-cols-3"} gap-4`}>
                   <div
                     className={`bg-white p-3.5 rounded-xl border shadow-xs ${sisaDanaInfo && Number(formNilaiBruto || 0) > sisaDanaInfo.sisaPenyediaanDana
                       ? "border-rose-500 bg-rose-50/40"
@@ -2584,7 +2650,8 @@ export default function KwitansiView() {
                       }`}
                   >
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                      Nilai Bruto Kuitansi (Rp) <span className="text-rose-500">*</span>
+                      {isUploadTransfer ? "Nilai Transfer (Rp)" : "Nilai Bruto Kuitansi (Rp)"}{" "}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="number"
@@ -2627,17 +2694,19 @@ export default function KwitansiView() {
                     )}
                   </div>
 
-                  <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                      Total Potongan Pajak (Rp)
-                    </label>
-                    <div className="text-base font-black text-rose-600">
-                      {formatRupiah(totalFormPotongan)}
+                  {!isUploadTransfer && (
+                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                        Total Potongan Pajak (Rp)
+                      </label>
+                      <div className="text-base font-black text-rose-600">
+                        {formatRupiah(totalFormPotongan)}
+                      </div>
+                      <span className="text-[10px] text-slate-400 mt-1 block">
+                        Dihitung dari {formPotonganList.length} potongan
+                      </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Dihitung dari {formPotonganList.length} potongan
-                    </span>
-                  </div>
+                  )}
 
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
@@ -2767,7 +2836,8 @@ export default function KwitansiView() {
             </div>
           </div>
 
-          {/* 3. DATA RINCIAN POTONGAN PAJAK (PERSIS SEPERTI SPM & MENGGUNAKAN FORM MODAL) */}
+          {/* 3. DATA RINCIAN POTONGAN PAJAK (TIDAK DIPERLUKAN PADA UPLOAD TRANSFER) */}
+          {!isUploadTransfer && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -2876,6 +2946,7 @@ export default function KwitansiView() {
               </table>
             </div>
           </div>
+          )}
 
           {/* 3. PEJABAT PENANDATANGAN DOKUMEN KUITANSI */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
@@ -3241,25 +3312,34 @@ export default function KwitansiView() {
               </div>
             ) : (
               <form onSubmit={handleSavePenerimaModal} className="p-6 space-y-4 text-xs overflow-y-auto">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setPenerimaModalView("list")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#88131A] hover:underline cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Pilih dari Daftar Penerima</span>
-                  </button>
-                </div>
+                {!isUploadTransfer && (
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setPenerimaModalView("list")}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#88131A] hover:underline cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Pilih dari Daftar Penerima</span>
+                    </button>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nama Penerima / Perusahaan Rekanan <span className="text-rose-500">*</span>
+                    {isUploadTransfer
+                      ? "Nama Penerima (Dinas / OPD)"
+                      : "Nama Penerima / Perusahaan Rekanan"}{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Contoh: CV. Mandiri Jaya / John Doe"
+                    placeholder={
+                      isUploadTransfer
+                        ? "Nama Dinas / OPD"
+                        : "Contoh: CV. Mandiri Jaya / John Doe"
+                    }
                     value={penerimaFormState.nm_penerima}
                     onChange={(e) =>
                       setPenerimaFormState({
@@ -3280,6 +3360,7 @@ export default function KwitansiView() {
                     <input
                       type="text"
                       required
+                      readOnly={isUploadTransfer}
                       placeholder="Contoh: Bank Sumut"
                       value={penerimaFormState.nm_bank_penerima}
                       onChange={(e) =>
@@ -3288,18 +3369,23 @@ export default function KwitansiView() {
                           nm_bank_penerima: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#88131A]/20 focus:border-[#88131A]"
+                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#88131A]/20 focus:border-[#88131A] ${
+                        isUploadTransfer ? "bg-slate-100 font-semibold text-slate-700" : ""
+                      }`}
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nomor Rekening <span className="text-rose-500">*</span>
+                      {isUploadTransfer ? "No. Referensi" : "Nomor Rekening"}{" "}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="123-456-7890"
+                      placeholder={
+                        isUploadTransfer ? "Masukkan nomor referensi transfer" : "123-456-7890"
+                      }
                       value={penerimaFormState.no_rek_penerima}
                       onChange={(e) =>
                         setPenerimaFormState({

@@ -145,15 +145,25 @@ function terbilang(n: number): string {
   );
 }
 
-export default function ValidasiSpjView() {
+export default function ValidasiSpjView({
+  mode = "SPJ",
+}: {
+  mode?: "SPJ" | "MULTI";
+}) {
+  const isMulti = mode === "MULTI";
   return (
     <BendaharaStepperWrapper
-      title="Validasi SPJ / Kuitansi (UP / GU / TU)"
+      title={
+        isMulti
+          ? "Validasi Transfer Multi (Upload Transfer)"
+          : "Validasi SPJ / Kuitansi (UP / GU / TU)"
+      }
       subtitle=""
-      step3Label="Daftar Kuitansi SPJ"
+      step3Label={isMulti ? "Daftar Transfer Multi" : "Daftar Kuitansi SPJ"}
     >
       {({ selectedOpd, selectedUnit, scopeData }) => (
         <ValidasiSpjContent
+          mode={mode}
           selectedOpd={selectedOpd}
           selectedUnit={selectedUnit}
           scopeData={scopeData}
@@ -164,21 +174,24 @@ export default function ValidasiSpjView() {
 }
 
 function ValidasiSpjContent({
+  mode = "SPJ",
   selectedOpd,
   selectedUnit,
   scopeData,
 }: {
+  mode?: "SPJ" | "MULTI";
   selectedOpd: OpdItem | null;
   selectedUnit: UnitItem | null;
   scopeData: ScopeData | null;
 }) {
+  const isMulti = mode === "MULTI";
   const isSuperadmin =
     scopeData?.session?.roleKode === "0" ||
     scopeData?.session?.roleKode === "SUPERADMIN";
   const [dataList, setDataList] = useState<KwitansiItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [selectedBeban, setSelectedBeban] = useState("SEMUA");
+  const [selectedBeban, setSelectedBeban] = useState(isMulti ? "MULTI" : "SEMUA");
   const [selectedStatus, setSelectedStatus] = useState("DIAJUKAN");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -215,7 +228,11 @@ function ValidasiSpjContent({
       const q = new URLSearchParams();
       q.set("opdId", selectedOpd.id);
       if (selectedUnit) q.set("kd_unit", selectedUnit.kd_unit);
-      if (selectedBeban !== "SEMUA") q.set("jns_beban", selectedBeban);
+      if (isMulti) {
+        q.set("jns_beban", "MULTI");
+      } else if (selectedBeban !== "SEMUA") {
+        q.set("jns_beban", selectedBeban);
+      }
       if (selectedStatus !== "SEMUA") q.set("status", selectedStatus);
 
       const res = await fetch(
@@ -536,6 +553,7 @@ function ValidasiSpjContent({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
           {/* Filter Jenis Beban */}
+          {!isMulti && (
           <div className="space-y-1">
             <label className="flex items-center gap-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
               <Wallet className="w-3 h-3 text-rose-500" />
@@ -555,6 +573,7 @@ function ValidasiSpjContent({
               <option value="TU">TU - Tambah Uang</option>
             </select>
           </div>
+          )}
 
           {/* Filter Status */}
           <div className="space-y-1">
@@ -786,12 +805,22 @@ function ValidasiSpjContent({
                   />
                 </th>
                 <th className="px-3 py-3 text-center w-10">No</th>
-                <th className="px-3 py-3 min-w-[160px]">No. Kuitansi & Tgl</th>
-                <th className="px-3 py-3 min-w-[260px]">Sub Kegiatan, Rekening & Uraian</th>
+                <th className="px-3 py-3 min-w-[160px]">
+                  {isMulti ? "No. Transfer & Tgl" : "No. Kuitansi & Tgl"}
+                </th>
+                <th className="px-3 py-3 min-w-[260px]">
+                  {isMulti ? "Uraian" : "Sub Kegiatan, Rekening & Uraian"}
+                </th>
                 <th className="px-3 py-3 min-w-[160px]">Nama PPTK</th>
-                <th className="px-3 py-3 text-right min-w-[115px]">Nilai Bruto</th>
-                <th className="px-3 py-3 text-right min-w-[105px]">Potongan</th>
-                <th className="px-3 py-3 text-right min-w-[115px]">Nilai Netto</th>
+                {isMulti ? (
+                  <th className="px-3 py-3 text-right min-w-[125px]">Nilai Transfer</th>
+                ) : (
+                  <>
+                    <th className="px-3 py-3 text-right min-w-[115px]">Nilai Bruto</th>
+                    <th className="px-3 py-3 text-right min-w-[105px]">Potongan</th>
+                    <th className="px-3 py-3 text-right min-w-[115px]">Nilai Netto</th>
+                  </>
+                )}
                 <th className="px-3 py-3 text-center min-w-[120px]">Status Validasi</th>
                 <th className="px-3 py-3 min-w-[160px]">Uraian</th>
                 <th className="px-3 py-3 text-center min-w-[125px]">Aksi</th>
@@ -847,21 +876,29 @@ function ValidasiSpjContent({
                         </span>
                       </td>
                       <td className="px-3 py-3">
-                        <div className="text-slate-900 font-medium leading-tight">
-                          <span className="font-mono text-rose-700 text-[11px]">
-                            {item.kd_sub_kegiatan}
-                          </span>
-                          <div className="line-clamp-2">{item.nm_sub_kegiatan}</div>
-                        </div>
-                        <div className="text-slate-600 text-[11px] mt-1 pt-1 border-t border-slate-100">
-                          <span className="font-mono text-slate-500">{item.kd_rek6}</span> -{" "}
-                          {item.nm_rek6}
-                        </div>
-                        {item.uraian && (
-                          <div className="text-slate-700 text-[11px] mt-1.5 pt-1.5 border-t border-dashed border-slate-200 leading-snug">
-                            <span className="font-semibold text-slate-500">Uraian: </span>
-                            <span>{item.uraian}</span>
+                        {isMulti ? (
+                          <div className="text-slate-700 text-xs leading-snug">
+                            {item.uraian || "-"}
                           </div>
+                        ) : (
+                          <>
+                            <div className="text-slate-900 font-medium leading-tight">
+                              <span className="font-mono text-rose-700 text-[11px]">
+                                {item.kd_sub_kegiatan}
+                              </span>
+                              <div className="line-clamp-2">{item.nm_sub_kegiatan}</div>
+                            </div>
+                            <div className="text-slate-600 text-[11px] mt-1 pt-1 border-t border-slate-100">
+                              <span className="font-mono text-slate-500">{item.kd_rek6}</span> -{" "}
+                              {item.nm_rek6}
+                            </div>
+                            {item.uraian && (
+                              <div className="text-slate-700 text-[11px] mt-1.5 pt-1.5 border-t border-dashed border-slate-200 leading-snug">
+                                <span className="font-semibold text-slate-500">Uraian: </span>
+                                <span>{item.uraian}</span>
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="px-3 py-3">
@@ -873,15 +910,23 @@ function ValidasiSpjContent({
                           <span className="text-slate-400 italic">-</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono font-semibold text-slate-900">
-                        {formatRupiah(Number(item.nilai))}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono font-medium text-rose-600">
-                        {formatRupiah(Number(item.nilai_potongan))}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">
-                        {formatRupiah(Number(item.nilai_bersih))}
-                      </td>
+                      {isMulti ? (
+                        <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">
+                          {formatRupiah(Number(item.nilai))}
+                        </td>
+                      ) : (
+                        <>
+                          <td className="px-3 py-3 text-right font-mono font-semibold text-slate-900">
+                            {formatRupiah(Number(item.nilai))}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono font-medium text-rose-600">
+                            {formatRupiah(Number(item.nilai_potongan))}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">
+                            {formatRupiah(Number(item.nilai_bersih))}
+                          </td>
+                        </>
+                      )}
                       <td className="px-3 py-3 text-center">{item.status}</td>
                       <td className="px-3 py-3 text-left">
                         {Number(item.cair) === 0 ? (

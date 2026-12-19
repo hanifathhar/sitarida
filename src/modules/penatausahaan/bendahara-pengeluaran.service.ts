@@ -37,6 +37,8 @@ export function isBendaharaAuthorized(session: SessionPayload): boolean {
   if (
     perms.includes("bendahara:read") ||
     perms.includes("bendahara:write") ||
+    perms.includes("menu:penatausahaan:bendahara-validasi-spj") ||
+    perms.includes("menu:penatausahaan:bendahara-validasi-transfer-multi") ||
     perms.includes("sp2d:read") ||
     perms.includes("spm:read") ||
     perms.includes("spp:read")
@@ -894,8 +896,10 @@ export const bendaharaPengeluaranService = {
       { tahunAnggaran: params.tahunAnggaran },
     ];
 
-    // Hanya kuitansi dengan jenis beban UP / GU / TU
-    if (
+    // Filter jenis beban: MULTI untuk Validasi Transfer Multi, atau UP / GU / TU untuk Validasi SPJ
+    if (params.jns_beban && params.jns_beban.toUpperCase() === "MULTI") {
+      andConditions.push({ jns_beban: "MULTI" });
+    } else if (
       params.jns_beban &&
       params.jns_beban !== "SEMUA" &&
       ["UP", "GU", "TU"].includes(params.jns_beban.toUpperCase())
@@ -2242,6 +2246,7 @@ export const bendaharaPengeluaranService = {
     const where: Prisma.TblKwitansiWhereInput = {
       tahunAnggaran: params.tahunAnggaran,
       cair: 1,
+      jns_beban: { not: "MULTI" },
     };
     if (params.opdId && params.opdId !== "ALL") {
       where.opdId = params.opdId;

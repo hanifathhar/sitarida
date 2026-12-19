@@ -26,6 +26,16 @@ export function isPengajuanAuthorized(session: SessionPayload): boolean {
     return true;
   }
 
+  const perms = session.permissions || [];
+  if (
+    perms.includes("menu:penatausahaan:pengajuan-kuitansi") ||
+    perms.includes("menu:penatausahaan:pengajuan-upload-transfer") ||
+    perms.includes("kuitansi:read") ||
+    perms.includes("kuitansi:write")
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -201,8 +211,12 @@ export const pengajuanService = {
       where.status = params.status;
     }
 
-    if (params.jns_beban && params.jns_beban !== "SEMUA") {
+    if (params.jns_beban === "MULTI") {
+      where.jns_beban = "MULTI";
+    } else if (params.jns_beban && params.jns_beban !== "SEMUA") {
       where.jns_beban = params.jns_beban;
+    } else {
+      where.jns_beban = { not: "MULTI" };
     }
 
     if (params.tglMulai || params.tglSelesai) {
@@ -1135,13 +1149,14 @@ export const pengajuanService = {
     });
     const totalSpd = Number(spdSum._sum.nilai || 0);
 
-    // 2. Akumulasi Kuitansi yang sudah diajukan/disetujui/dibukukan (kecuali yang ditolak)
+    // 2. Akumulasi Kuitansi yang sudah diajukan/disetujui/dibukukan (kecuali yang ditolak & MULTI)
     const kwitansiSum = await prisma.tblKwitansi.aggregate({
       where: {
         tahunAnggaran: params.tahunAnggaran,
         kd_skpd: params.kd_skpd,
         kd_sub_kegiatan: params.kd_sub_kegiatan,
         kd_rek6: params.kd_rek6,
+        jns_beban: { not: "MULTI" },
         status: { notIn: ["DITOLAK"] },
         ...(params.excludeKwitansiId ? { id: { not: params.excludeKwitansiId } } : {}),
       },
@@ -1216,8 +1231,12 @@ export const pengajuanService = {
       where.status = params.status;
     }
 
-    if (params.jns_beban && params.jns_beban !== "SEMUA") {
+    if (params.jns_beban === "MULTI") {
+      where.jns_beban = "MULTI";
+    } else if (params.jns_beban && params.jns_beban !== "SEMUA") {
       where.jns_beban = params.jns_beban;
+    } else {
+      where.jns_beban = { not: "MULTI" };
     }
 
     if (params.tglMulai || params.tglSelesai) {

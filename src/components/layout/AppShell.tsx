@@ -84,6 +84,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/perencanaan/cetak-dokumen": "CETAK DOKUMEN ANGGARAN (PERMENDAGRI NO. 17 TAHUN 2026)",
   "/penatausahaan/pengaturan": "PENETAPAN BESARAN UANG PERSEDIAAN (UP & UP-KKPD)",
   "/penatausahaan/pengajuan/kuitansi": "PENGAJUAN KUITANSI",
+  "/penatausahaan/pengajuan/upload-transfer": "UPLOAD TRANSFER (MULTI TRANSFER)",
   "/penatausahaan/pengajuan/register-kuitansi": "REGISTER KUITANSI",
   "/penatausahaan/pengajuan/penerima": "DATA PENERIMA",
   "/penatausahaan/pengajuan/nota-pemesanan": "NOTA PEMESANAN BARANG",
@@ -148,6 +149,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/penatausahaan/bendahara-pengeluaran": "BENDAHARA PENGELUARAN",
   "/penatausahaan/bendahara-pengeluaran/pembukuan-sp2d": "PEMBUKUAN SP2D",
   "/penatausahaan/bendahara-pengeluaran/validasi-spj": "VALIDASI SPJ",
+  "/penatausahaan/bendahara-pengeluaran/validasi-transfer-multi": "VALIDASI TRANSFER MULTI",
   "/penatausahaan/bendahara-pengeluaran/pembukuan-spj": "PEMBUKUAN SPJ",
   "/penatausahaan/bendahara-pengeluaran/penerimaan-potongan": "PENERIMAAN POTONGAN",
   "/penatausahaan/bendahara-pengeluaran/penyetoran-potongan": "PENYETORAN POTONGAN",
@@ -400,6 +402,11 @@ export default function AppShell({
       label: "Kuitansi",
       href: "/penatausahaan/pengajuan/kuitansi",
       perm: "menu:penatausahaan:pengajuan-kuitansi",
+    },
+    {
+      label: "Upload Transfer",
+      href: "/penatausahaan/pengajuan/upload-transfer",
+      perm: "menu:penatausahaan:pengajuan-upload-transfer",
     },
     {
       label: "Register Kuitansi",
@@ -803,6 +810,11 @@ export default function AppShell({
       label: "Validasi SPJ",
       href: "/penatausahaan/bendahara-pengeluaran/validasi-spj",
       perm: "menu:penatausahaan:bendahara-validasi-spj",
+    },
+    {
+      label: "Validasi Transfer Multi",
+      href: "/penatausahaan/bendahara-pengeluaran/validasi-transfer-multi",
+      perm: "menu:penatausahaan:bendahara-validasi-transfer-multi",
     },
     {
       label: "Pembukuan SPJ",
@@ -1355,18 +1367,16 @@ export default function AppShell({
                       <Link
                         href="/penatausahaan/sp3b"
                         onClick={() => setSidebarOpen(false)}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${
-                          pathname.startsWith("/penatausahaan/sp3b")
-                            ? "bg-white text-[#88131A] font-bold shadow-sm"
-                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                        }`}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all ${pathname.startsWith("/penatausahaan/sp3b")
+                          ? "bg-white text-[#88131A] font-bold shadow-sm"
+                          : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                          }`}
                       >
                         <FileSpreadsheet
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            pathname.startsWith("/penatausahaan/sp3b")
-                              ? "text-[#88131A]"
-                              : "text-amber-200"
-                          }`}
+                          className={`w-3.5 h-3.5 shrink-0 ${pathname.startsWith("/penatausahaan/sp3b")
+                            ? "text-[#88131A]"
+                            : "text-amber-200"
+                            }`}
                         />
                         <span>SP3B</span>
                       </Link>
@@ -1426,20 +1436,18 @@ export default function AppShell({
                         <button
                           type="button"
                           onClick={() => setSpbDropdownOpen((prev) => !prev)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${
-                            pathname.startsWith("/penatausahaan/spb")
-                              ? "bg-[#7A121A] text-white font-bold"
-                              : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                          }`}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/penatausahaan/spb")
+                            ? "bg-[#7A121A] text-white font-bold"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <FileCheck2 className="w-3.5 h-3.5 text-amber-200 shrink-0" />
                             <span>SPB</span>
                           </div>
                           <ChevronDown
-                            className={`w-3 h-3 transition-transform ${
-                              spbDropdownOpen ? "rotate-180" : ""
-                            }`}
+                            className={`w-3 h-3 transition-transform ${spbDropdownOpen ? "rotate-180" : ""
+                              }`}
                           />
                         </button>
 
@@ -1452,16 +1460,14 @@ export default function AppShell({
                                   key={sub.href}
                                   href={sub.href}
                                   onClick={() => setSidebarOpen(false)}
-                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${
-                                    active
-                                      ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                      : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
-                                  }`}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
+                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    }`}
                                 >
                                   <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                      active ? "bg-[#88131A]" : "bg-red-300/60"
-                                    }`}
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
+                                      }`}
                                   />
                                   <span className="truncate">{sub.label}</span>
                                 </Link>
@@ -1777,6 +1783,53 @@ export default function AppShell({
                         </Link>
                       )}
 
+                    {laporanKeuanganSkpdSubMenus.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setLaporanKeuanganSkpdDropdownOpen((prev) => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan-skpd")
+                            ? "bg-[#7A121A] text-white font-bold"
+                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                            <span>LK SKPD</span>
+                          </div>
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${laporanKeuanganSkpdDropdownOpen ? "rotate-180" : ""
+                              }`}
+                          />
+                        </button>
+
+                        {laporanKeuanganSkpdDropdownOpen && (
+                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
+                            {laporanKeuanganSkpdSubMenus.map((sub) => {
+                              const active = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setSidebarOpen(false)}
+                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
+                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
+                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
+                                    }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
+                                      }`}
+                                  />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+
                     {laporanKeuanganSubMenus.length > 0 && (
                       <>
                         <button
@@ -1789,7 +1842,7 @@ export default function AppShell({
                         >
                           <div className="flex items-center gap-2.5">
                             <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                            <span>Laporan Keuangan</span>
+                            <span>LK SKPKD</span>
                           </div>
                           <ChevronDown
                             className={`w-3 h-3 transition-transform ${laporanKeuanganDropdownOpen ? "rotate-180" : ""
@@ -1824,52 +1877,7 @@ export default function AppShell({
                       </>
                     )}
 
-                    {laporanKeuanganSkpdSubMenus.length > 0 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setLaporanKeuanganSkpdDropdownOpen((prev) => !prev)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer ${pathname.startsWith("/akuntansi/laporan-keuangan-skpd")
-                            ? "bg-[#7A121A] text-white font-bold"
-                            : "bg-[#5E0E14] hover:bg-[#46090E] text-white font-medium"
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                            <span>Laporan Keuangan SKPD</span>
-                          </div>
-                          <ChevronDown
-                            className={`w-3 h-3 transition-transform ${laporanKeuanganSkpdDropdownOpen ? "rotate-180" : ""
-                              }`}
-                          />
-                        </button>
 
-                        {laporanKeuanganSkpdDropdownOpen && (
-                          <div className="pl-3.5 space-y-1 border-l-2 border-red-300/20 ml-2 py-0.5">
-                            {laporanKeuanganSkpdSubMenus.map((sub) => {
-                              const active = pathname === sub.href;
-                              return (
-                                <Link
-                                  key={sub.href}
-                                  href={sub.href}
-                                  onClick={() => setSidebarOpen(false)}
-                                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-all ${active
-                                    ? "bg-white text-[#88131A] font-bold shadow-sm"
-                                    : "text-red-100 hover:text-white hover:bg-[#7A121A] font-medium"
-                                    }`}
-                                >
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#88131A]" : "bg-red-300/60"
-                                      }`}
-                                  />
-                                  <span className="truncate">{sub.label}</span>
-                                </Link>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    )}
                   </div>
                 )}
               </div>

@@ -79,12 +79,20 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+    const isMulti = String(body.jns_beban || "").toUpperCase() === "MULTI";
 
-    if (!body.tanggal || !body.kd_sub_kegiatan || !body.kd_rek6 || !body.jns_beban || !body.nilai) {
+    if (
+      !body.tanggal ||
+      !body.jns_beban ||
+      !body.nilai ||
+      (!isMulti && (!body.kd_sub_kegiatan || !body.kd_rek6))
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Mohon lengkapi data wajib: Tanggal, Sub Kegiatan, Rekening, Jenis Beban, dan Nilai Kuitansi.",
+          error: isMulti
+            ? "Mohon lengkapi data wajib: Tanggal, Jenis Beban, dan Nilai Transfer."
+            : "Mohon lengkapi data wajib: Tanggal, Sub Kegiatan, Rekening, Jenis Beban, dan Nilai Kuitansi.",
         },
         { status: 400 }
       );
