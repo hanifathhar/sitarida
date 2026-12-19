@@ -600,7 +600,7 @@ export default function AnggaranKasBelanjaPage() {
   }, [scope, selectedOpd]);
 
   const availableSubUnits = useMemo(() => {
-    return availableUnits.filter((u) => !u.kd_unit.endsWith(".00"));
+    return availableUnits;
   }, [availableUnits]);
 
   // Filtered OPDs for Step 1
