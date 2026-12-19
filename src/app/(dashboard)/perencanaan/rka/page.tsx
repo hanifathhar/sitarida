@@ -551,8 +551,8 @@ export default function RkaWizardPage() {
     (u) => !selectedOpd || u.opdId === selectedOpd.id
   );
 
-  // Sub Unit saja (mengecualikan unit induk berakhiran .00)
-  const availableSubUnits = availableUnits.filter((u) => !u.kd_unit.endsWith(".00"));
+  // Seluruh Unit di bawah OPD (termasuk unit induk berakhiran .00 / .0000)
+  const availableSubUnits = availableUnits;
 
   // Filtered OPDs by search
   const filteredOpds = (scope?.opds || []).filter((opd) => {
