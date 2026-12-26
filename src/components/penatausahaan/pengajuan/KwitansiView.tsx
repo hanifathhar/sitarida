@@ -956,6 +956,7 @@ export default function KwitansiView({
       selectedOpd.kd_skpd;
     setFormNomor("");
     setFormTanggal(new Date().toISOString().split("T")[0]);
+    setFormTahun(tahunAnggaran);
     setSelectedSubKegiatan(null);
     setSelectedRekening(null);
     setSisaDanaInfo(null);
@@ -2342,7 +2343,7 @@ export default function KwitansiView({
                   <input
                     type="text"
                     disabled
-                    value={tahunAnggaran}
+                    value={formTahun}
                     className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-slate-100 text-slate-600"
                   />
                 </div>

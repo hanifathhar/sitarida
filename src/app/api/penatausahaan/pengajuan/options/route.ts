@@ -84,6 +84,7 @@ export async function GET(req: NextRequest) {
             isCrossOpd,
             opdId: session.opdId || null,
             unitKerjaId: session.unitKerjaId || null,
+            tahunAnggaran,
           },
           opds,
           units,
