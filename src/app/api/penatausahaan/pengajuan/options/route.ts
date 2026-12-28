@@ -154,6 +154,23 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, data });
     }
 
+    if (type === "sumber-dana") {
+      const kd_rek6 = searchParams.get("kd_rek6");
+      if (!kd_skpd || !kd_sub_kegiatan || !kd_rek6) {
+        return NextResponse.json(
+          { success: false, error: "kd_skpd, kd_sub_kegiatan, dan kd_rek6 wajib diisi" },
+          { status: 400 }
+        );
+      }
+      const data = await pengajuanService.getAvailableSumberDana({
+        tahunAnggaran,
+        kd_skpd,
+        kd_sub_kegiatan,
+        kd_rek6,
+      });
+      return NextResponse.json({ success: true, data });
+    }
+
     if (type === "pengadaan") {
       const kd_rek6 = searchParams.get("kd_rek6");
       const excludeKwitansiId = searchParams.get("excludeKwitansiId") || undefined;

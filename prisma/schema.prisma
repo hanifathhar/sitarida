@@ -1623,6 +1623,8 @@ model TblKwitansi {
   nm_sub_kegiatan  String
   kd_rek6          String
   nm_rek6          String
+  kd_sumdan        String?
+  nm_sumdan        String?
   jns_beban        String   // UP, GU, TU, LS
   uraian           String   @db.Text
   nilai            Decimal  @default(0) @db.Decimal(18, 2)

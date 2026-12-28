@@ -125,6 +125,8 @@ export interface CreateKwitansiInput {
   nm_sub_kegiatan: string;
   kd_rek6: string;
   nm_rek6: string;
+  kd_sumdan?: string | null;
+  nm_sumdan?: string | null;
   jns_beban: string; // UP, GU, TU, LS
   uraian: string;
   nilai: number;
@@ -552,6 +554,16 @@ export const pengajuanService = {
           const firstNoBukti =
             input.penerima[0]?.no_bukti?.trim() || `${nomor}-1`;
 
+          const kdSumdan = input.kd_sumdan?.trim() || null;
+          let nmSumdan = input.nm_sumdan?.trim() || null;
+          if (kdSumdan && !nmSumdan) {
+            const sd = await tx.sumberDana.findUnique({
+              where: { kd_sumdan: kdSumdan },
+              select: { nm_sumdan: true },
+            });
+            nmSumdan = sd?.nm_sumdan || kdSumdan;
+          }
+
           const createdKwitansi = await tx.tblKwitansi.create({
             data: {
               nomor,
@@ -571,6 +583,8 @@ export const pengajuanService = {
               nm_sub_kegiatan: input.nm_sub_kegiatan,
               kd_rek6: input.kd_rek6,
               nm_rek6: input.nm_rek6,
+              kd_sumdan: kdSumdan,
+              nm_sumdan: nmSumdan,
               jns_beban: input.jns_beban,
               uraian: input.uraian,
               nilai: new Prisma.Decimal(nilaiBruto),
@@ -815,6 +829,24 @@ export const pengajuanService = {
         `;
       }
 
+      let kdSumdanUpdate: string | null | undefined = undefined;
+      let nmSumdanUpdate: string | null | undefined = undefined;
+      if (input.kd_sumdan !== undefined) {
+        kdSumdanUpdate = input.kd_sumdan?.trim() || null;
+        if (kdSumdanUpdate) {
+          nmSumdanUpdate = input.nm_sumdan?.trim() || null;
+          if (!nmSumdanUpdate) {
+            const sd = await tx.sumberDana.findUnique({
+              where: { kd_sumdan: kdSumdanUpdate },
+              select: { nm_sumdan: true },
+            });
+            nmSumdanUpdate = sd?.nm_sumdan || kdSumdanUpdate;
+          }
+        } else {
+          nmSumdanUpdate = null;
+        }
+      }
+
       const updated = await tx.tblKwitansi.update({
         where: { id },
         data: {
@@ -825,6 +857,8 @@ export const pengajuanService = {
           nm_sub_kegiatan: input.nm_sub_kegiatan !== undefined ? input.nm_sub_kegiatan : undefined,
           kd_rek6: input.kd_rek6 !== undefined ? input.kd_rek6 : undefined,
           nm_rek6: input.nm_rek6 !== undefined ? input.nm_rek6 : undefined,
+          kd_sumdan: kdSumdanUpdate,
+          nm_sumdan: nmSumdanUpdate,
           nilai: new Prisma.Decimal(nilaiBruto),
           nilai_potongan: new Prisma.Decimal(totalPotongan),
           nilai_bersih: new Prisma.Decimal(nilaiBersih),
@@ -1124,6 +1158,74 @@ export const pengajuanService = {
     });
 
     return list;
+  },
+
+  /**
+   * Mengambil daftar Sumber Dana dari rincian RKA (Trdpo) untuk sub kegiatan & rekening terpilih.
+   * Jika rincian RKA belum memiliki kd_sumdan, fallback ke Master Sumber Dana aktif (ms_sumber_dana).
+   */
+  async getAvailableSumberDana(params: {
+    tahunAnggaran: number;
+    kd_skpd: string;
+    kd_sub_kegiatan: string;
+    kd_rek6: string;
+  }) {
+    const dpoRows = await prisma.trdpo.findMany({
+      where: {
+        tahunAnggaran: params.tahunAnggaran,
+        kd_skpd: params.kd_skpd,
+        kd_sub_kegiatan: params.kd_sub_kegiatan,
+        kd_rek6: params.kd_rek6,
+        kd_sumdan: { not: null },
+      },
+      select: {
+        kd_sumdan: true,
+        total: true,
+        total_ubah: true,
+      },
+    });
+
+    const paguMap = new Map<string, number>();
+    for (const row of dpoRows) {
+      const kd = (row.kd_sumdan || "").trim();
+      if (!kd) continue;
+      const nilai = Number(row.total_ubah ?? row.total ?? 0);
+      paguMap.set(kd, (paguMap.get(kd) || 0) + nilai);
+    }
+
+    if (paguMap.size > 0) {
+      const codes = Array.from(paguMap.keys()).sort();
+      const masterRows = await prisma.sumberDana.findMany({
+        where: { kd_sumdan: { in: codes } },
+        select: { kd_sumdan: true, nm_sumdan: true },
+      });
+      const masterMap = new Map(masterRows.map((m) => [m.kd_sumdan, m.nm_sumdan]));
+
+      const items = codes.map((kd) => ({
+        kd_sumdan: kd,
+        nm_sumdan: masterMap.get(kd) || kd,
+        paguRka: paguMap.get(kd) || 0,
+        fromRka: true,
+      }));
+
+      return { items, isFallback: false };
+    }
+
+    const masterList = await prisma.sumberDana.findMany({
+      where: { isActive: true },
+      select: { kd_sumdan: true, nm_sumdan: true },
+      orderBy: { kd_sumdan: "asc" },
+    });
+
+    return {
+      items: masterList.map((m) => ({
+        kd_sumdan: m.kd_sumdan,
+        nm_sumdan: m.nm_sumdan,
+        paguRka: 0,
+        fromRka: false,
+      })),
+      isFallback: true,
+    };
   },
 
   /**

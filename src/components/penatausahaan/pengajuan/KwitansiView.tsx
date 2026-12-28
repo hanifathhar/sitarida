@@ -106,6 +106,13 @@ interface SisaDanaInfo {
   sisaPenyediaanDana: number;
 }
 
+interface SumberDanaOption {
+  kd_sumdan: string;
+  nm_sumdan: string;
+  paguRka: number;
+  fromRka: boolean;
+}
+
 interface KwitansiItem {
   id: string;
   nomor: string;
@@ -121,6 +128,8 @@ interface KwitansiItem {
   nm_sub_kegiatan: string;
   kd_rek6: string;
   nm_rek6: string;
+  kd_sumdan?: string | null;
+  nm_sumdan?: string | null;
   jns_beban: string;
   uraian: string;
   nilai: number | string;
@@ -271,6 +280,13 @@ export default function KwitansiView({
   const [selectedSubKegiatan, setSelectedSubKegiatan] = useState<any>(null);
   const [formRekeningList, setFormRekeningList] = useState<any[]>([]);
   const [selectedRekening, setSelectedRekening] = useState<any>(null);
+  const [formSumberDanaList, setFormSumberDanaList] = useState<SumberDanaOption[]>([]);
+  const [selectedSumberDana, setSelectedSumberDana] = useState<{
+    kd_sumdan: string;
+    nm_sumdan: string;
+  } | null>(null);
+  const [sumberDanaIsFallback, setSumberDanaIsFallback] = useState(false);
+  const [loadingSumberDana, setLoadingSumberDana] = useState(false);
   const [formJnsBeban, setFormJnsBeban] = useState(
     isUploadTransfer ? "MULTI" : "UP"
   );
@@ -485,6 +501,32 @@ export default function KwitansiView({
     }
     return list;
   }, [formRekeningList, selectedRekening]);
+
+  const sumberDanaOptions: SelectOption[] = useMemo(() => {
+    const list: SelectOption[] = formSumberDanaList.map((sd) => ({
+      value: sd.kd_sumdan,
+      label: sd.nm_sumdan,
+      badge: sd.kd_sumdan,
+      badgeColor: sd.fromRka
+        ? "bg-emerald-50 text-emerald-700 border-emerald-200 font-mono font-bold"
+        : "bg-amber-50 text-amber-700 border-amber-200 font-mono font-bold",
+      subLabel: sd.fromRka
+        ? `RKA • Pagu: ${formatRupiah(Number(sd.paguRka || 0))}`
+        : "Master Sumber Dana (Belum terisi di RKA)",
+    }));
+    if (
+      selectedSumberDana?.kd_sumdan &&
+      !list.some((opt) => opt.value === selectedSumberDana.kd_sumdan)
+    ) {
+      list.unshift({
+        value: selectedSumberDana.kd_sumdan,
+        label: selectedSumberDana.nm_sumdan || selectedSumberDana.kd_sumdan,
+        badge: selectedSumberDana.kd_sumdan,
+        badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-200 font-mono font-bold",
+      });
+    }
+    return list;
+  }, [formSumberDanaList, selectedSumberDana]);
 
   const pengadaanSelectOptions: SelectOption[] = useMemo(() => {
     const list: SelectOption[] = pengadaanOptions.map((pg) => ({
@@ -803,6 +845,62 @@ export default function KwitansiView({
     fetchRekening();
   }, [selectedSubKegiatan, selectedOpd, formOpdId, tahunAnggaran, opds]);
 
+  // Fetch Sumber Dana dari RKA (Trdpo) / fallback Master Sumber Dana saat Rekening dipilih
+  useEffect(() => {
+    if (!selectedSubKegiatan || !selectedRekening || (!selectedOpd && !formOpdId)) {
+      setFormSumberDanaList([]);
+      setSumberDanaIsFallback(false);
+      return;
+    }
+
+    let cancelled = false;
+    async function fetchSumberDana() {
+      setLoadingSumberDana(true);
+      try {
+        const targetOpd = selectedOpd || opds.find((o) => o.id === formOpdId);
+        const kd_skpd = targetOpd ? targetOpd.kd_skpd : selectedSubKegiatan.kd_skpd;
+        const params = new URLSearchParams({
+          type: "sumber-dana",
+          tahun: String(tahunAnggaran),
+          kd_skpd: kd_skpd || "",
+          kd_sub_kegiatan: selectedSubKegiatan.kd_sub_kegiatan,
+          kd_rek6: selectedRekening.kd_rek6,
+        });
+        const res = await fetch(`/api/penatausahaan/pengajuan/options?${params.toString()}`);
+        const json = await res.json();
+        if (!cancelled && json.success && json.data) {
+          const items: SumberDanaOption[] = Array.isArray(json.data.items)
+            ? json.data.items
+            : [];
+          setFormSumberDanaList(items);
+          setSumberDanaIsFallback(Boolean(json.data.isFallback));
+          if (items.length === 1 && !json.data.isFallback) {
+            setSelectedSumberDana((prev) =>
+              prev || {
+                kd_sumdan: items[0].kd_sumdan,
+                nm_sumdan: items[0].nm_sumdan,
+              }
+            );
+          }
+        }
+      } catch (e) {
+        if (!cancelled) {
+          console.error("Gagal load sumber dana:", e);
+          setFormSumberDanaList([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingSumberDana(false);
+        }
+      }
+    }
+
+    fetchSumberDana();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSubKegiatan, selectedRekening, selectedOpd, formOpdId, tahunAnggaran, opds]);
+
   // Fetch Sisa Penyediaan Dana saat Rekening & Sub Kegiatan dipilih
   useEffect(() => {
     if (!selectedSubKegiatan || !selectedRekening || !selectedOpd) {
@@ -959,6 +1057,9 @@ export default function KwitansiView({
     setFormTahun(tahunAnggaran);
     setSelectedSubKegiatan(null);
     setSelectedRekening(null);
+    setSelectedSumberDana(null);
+    setFormSumberDanaList([]);
+    setSumberDanaIsFallback(false);
     setSisaDanaInfo(null);
     setFormNoBuktiPengadaan("");
     setPengadaanOptions([]);
@@ -1027,6 +1128,14 @@ export default function KwitansiView({
       kd_rek6: item.kd_rek6,
       nm_rek6: item.nm_rek6,
     });
+    setSelectedSumberDana(
+      item.kd_sumdan
+        ? {
+            kd_sumdan: item.kd_sumdan,
+            nm_sumdan: item.nm_sumdan || item.kd_sumdan,
+          }
+        : null
+    );
     setFormJnsBeban(item.jns_beban);
     setFormUraian(item.uraian);
     setFormNilaiBruto(Number(item.nilai));
@@ -1089,6 +1198,10 @@ export default function KwitansiView({
       alert("Pilih Kode Rekening Belanja terlebih dahulu.");
       return;
     }
+    if (!isUploadTransfer && formSumberDanaList.length > 0 && !selectedSumberDana) {
+      alert("Pilih Sumber Dana terlebih dahulu.");
+      return;
+    }
     if (!formUraian.trim()) {
       alert("Uraian kuitansi belanja wajib diisi.");
       return;
@@ -1147,6 +1260,8 @@ export default function KwitansiView({
         nm_sub_kegiatan: selectedSubKegiatan?.nm_sub_kegiatan || "",
         kd_rek6: selectedRekening?.kd_rek6 || "",
         nm_rek6: selectedRekening?.nm_rek6 || "",
+        kd_sumdan: selectedSumberDana?.kd_sumdan || null,
+        nm_sumdan: selectedSumberDana?.nm_sumdan || null,
         jns_beban: isUploadTransfer ? "MULTI" : formJnsBeban,
         uraian: formUraian,
         nilai: bruto,
@@ -2152,6 +2267,16 @@ export default function KwitansiView({
                               <span className="font-mono text-gray-500">{item.kd_rek6}</span> -{" "}
                               {item.nm_rek6}
                             </div>
+                            {item.kd_sumdan && (
+                              <div className="mt-1">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <span className="font-mono">{item.kd_sumdan}</span>
+                                  {item.nm_sumdan && item.nm_sumdan !== item.kd_sumdan
+                                    ? `• ${item.nm_sumdan}`
+                                    : ""}
+                                </span>
+                              </div>
+                            )}
                           </td>
                         )}
                         <td className="py-3 px-3">
@@ -2401,6 +2526,7 @@ export default function KwitansiView({
                       setSelectedSubKegiatan(sk || null);
                       if (!sk || sk.kd_sub_kegiatan !== selectedSubKegiatan?.kd_sub_kegiatan) {
                         setSelectedRekening(null);
+                        setSelectedSumberDana(null);
                       }
                       if (sk?.pptkNama) {
                         setFormPptk({
@@ -2443,6 +2569,7 @@ export default function KwitansiView({
                         (item) => item.kd_rek6 === val
                       );
                       setSelectedRekening(rek || null);
+                      setSelectedSumberDana(null);
                       setFormNoBuktiPengadaan("");
                       if (getPengadaanJenisByRekening(rek?.kd_rek6 || "")) {
                         setFormNilaiBruto("");
@@ -2460,6 +2587,64 @@ export default function KwitansiView({
                     emptyText="Tidak ada rekening belanja yang cocok."
                     allowClear={true}
                     required={!isUploadTransfer}
+                  />
+                </div>
+
+                {/* Sumber Dana (Terintegrasi RKA / Fallback Master Sumber Dana) */}
+                <div className="space-y-1.5 md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-[#88131A]" />
+                      Sumber Dana{" "}
+                      {formSumberDanaList.length > 0 && (
+                        <span className="text-rose-500">*</span>
+                      )}
+                    </span>
+                    <span className="text-[10px] font-normal flex items-center gap-1.5">
+                      {loadingSumberDana ? (
+                        <span className="text-slate-400">Memuat sumber dana...</span>
+                      ) : selectedRekening ? (
+                        sumberDanaIsFallback ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                            Fallback Master ({formSumberDanaList.length} Sumber Dana • Belum terisi di RKA)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                            Terintegrasi RKA ({formSumberDanaList.length} Sumber Dana)
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-slate-400">Pilih rekening terlebih dahulu</span>
+                      )}
+                    </span>
+                  </label>
+                  <SearchableSelect
+                    options={sumberDanaOptions}
+                    value={selectedSumberDana?.kd_sumdan || ""}
+                    onChange={(val) => {
+                      const sd = formSumberDanaList.find(
+                        (item) => item.kd_sumdan === val
+                      );
+                      setSelectedSumberDana(
+                        sd
+                          ? { kd_sumdan: sd.kd_sumdan, nm_sumdan: sd.nm_sumdan }
+                          : null
+                      );
+                    }}
+                    disabled={!selectedRekening || loadingSumberDana || formSumberDanaList.length === 0}
+                    placeholder={
+                      !selectedRekening
+                        ? "-- Pilih Kode Rekening Belanja Terlebih Dahulu --"
+                        : loadingSumberDana
+                          ? "Memuat daftar sumber dana..."
+                          : formSumberDanaList.length === 0
+                            ? "-- Data master sumber dana belum tersedia --"
+                            : "-- Pilih Sumber Dana (Ketik untuk mencari) --"
+                    }
+                    searchPlaceholder="Cari kode atau nama sumber dana..."
+                    emptyText="Tidak ada sumber dana yang cocok."
+                    allowClear={true}
+                    required={!isUploadTransfer && formSumberDanaList.length > 0}
                   />
                 </div>
               </div>
@@ -3735,6 +3920,20 @@ export default function KwitansiView({
                       {selectedKwitansi.kd_rek6} - {selectedKwitansi.nm_rek6}
                     </strong>
                   </div>
+                  <div className="pt-1 border-t border-gray-100 flex items-center gap-2 text-xs">
+                    <span className="text-gray-500">Sumber Dana:</span>
+                    {selectedKwitansi.kd_sumdan ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                        <span className="font-mono">{selectedKwitansi.kd_sumdan}</span>
+                        {selectedKwitansi.nm_sumdan &&
+                        selectedKwitansi.nm_sumdan !== selectedKwitansi.kd_sumdan
+                          ? `- ${selectedKwitansi.nm_sumdan}`
+                          : ""}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 italic">Belum ditentukan</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -4070,6 +4269,19 @@ export default function KwitansiView({
                         <td className="text-center">:</td>
                         <td>{selectedKwitansi.kd_rek6}</td>
                       </tr>
+                      {selectedKwitansi.kd_sumdan && (
+                        <tr>
+                          <td className="py-0.5 align-top">Sumber Dana</td>
+                          <td className="text-center align-top">:</td>
+                          <td>
+                            {selectedKwitansi.kd_sumdan}
+                            {selectedKwitansi.nm_sumdan &&
+                            selectedKwitansi.nm_sumdan !== selectedKwitansi.kd_sumdan
+                              ? ` - ${selectedKwitansi.nm_sumdan}`
+                              : ""}
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
