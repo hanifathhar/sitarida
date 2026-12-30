@@ -332,6 +332,12 @@ export default function KwitansiView({
   const pengadaanJenis = getPengadaanJenisByRekening(
     selectedRekening?.kd_rek6 || ""
   );
+  const kwitansiNomorKategori: "MULTI" | "PENGADAAN" | "JASA" =
+    isUploadTransfer || String(formJnsBeban || "").trim().toUpperCase() === "MULTI"
+      ? "MULTI"
+      : pengadaanJenis
+        ? "PENGADAAN"
+        : "JASA";
 
   // Penerima List
   const [formPenerimaList, setFormPenerimaList] = useState<KwitansiPenerima[]>([]);
@@ -1089,23 +1095,53 @@ export default function KwitansiView({
     );
     setCurrentStep(4);
     window.scrollTo({ top: 0, behavior: "smooth" });
-
-    try {
-      const params = new URLSearchParams({
-        type: "next-nomor",
-        tahun: String(tahunAnggaran),
-        kd_unit: targetKdUnit,
-        kd_skpd: selectedOpd.kd_skpd,
-      });
-      const res = await fetch(`/api/penatausahaan/pengajuan/options?${params.toString()}`);
-      const json = await res.json();
-      if (json.success && json.data?.nomor) {
-        setFormNomor(json.data.nomor);
-      }
-    } catch (e) {
-      console.error("Gagal generate preview nomor kuitansi:", e);
-    }
   };
+
+  // Auto-generate preview nomor kuitansi saat buat baru atau saat kategori nomor (PENGADAAN/JASA/MULTI) berubah
+  useEffect(() => {
+    if (currentStep !== 4 || isEditing || !selectedOpd) return;
+
+    let cancelled = false;
+    const targetKdUnit =
+      selectedUnit?.kd_unit ||
+      availableUnits[0]?.kd_unit ||
+      selectedOpd.kd_skpd;
+
+    async function fetchNextNomor() {
+      try {
+        const params = new URLSearchParams({
+          type: "next-nomor",
+          tahun: String(tahunAnggaran),
+          kd_unit: targetKdUnit,
+          kd_skpd: selectedOpd!.kd_skpd,
+          jns_beban: isUploadTransfer ? "MULTI" : formJnsBeban,
+          kd_rek6: selectedRekening?.kd_rek6 || "",
+        });
+        const res = await fetch(`/api/penatausahaan/pengajuan/options?${params.toString()}`);
+        const json = await res.json();
+        if (!cancelled && json.success && json.data?.nomor) {
+          setFormNomor(json.data.nomor);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          console.error("Gagal generate preview nomor kuitansi:", e);
+        }
+      }
+    }
+
+    fetchNextNomor();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentStep,
+    isEditing,
+    selectedOpd,
+    selectedUnit,
+    availableUnits,
+    tahunAnggaran,
+    kwitansiNomorKategori,
+  ]);
 
   // Open Form Edit (Step 4)
   const handleOpenEdit = (item: KwitansiItem) => {
@@ -2436,13 +2472,13 @@ export default function KwitansiView({
                   </label>
                   <input
                     type="text"
-                    placeholder={`000001/${selectedUnit?.kd_unit || selectedOpd.kd_skpd}/KWT/${tahunAnggaran}`}
+                    placeholder={`000001/${selectedUnit?.kd_unit || selectedOpd.kd_skpd}/${kwitansiNomorKategori}/${tahunAnggaran}`}
                     value={formNomor}
                     onChange={(e) => setFormNomor(e.target.value)}
                     className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#88131A]/20 focus:border-[#88131A] bg-slate-50/50"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">
-                    Format: [no_urut]/[kd_unit]/KWT/[tahun]
+                    Format: [no_urut]/[kd_unit]/{kwitansiNomorKategori}/[tahun]
                   </span>
                 </div>
 

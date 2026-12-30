@@ -75,6 +75,19 @@ export function getPengadaanJenisByRekening(
   return null;
 }
 
+export function getKwitansiNumberCategory(params: {
+  jns_beban?: string | null;
+  kd_rek6?: string | null;
+}): "MULTI" | "PENGADAAN" | "JASA" {
+  if (String(params.jns_beban || "").trim().toUpperCase() === "MULTI") {
+    return "MULTI";
+  }
+  if (getPengadaanJenisByRekening(params.kd_rek6 || "") !== null) {
+    return "PENGADAAN";
+  }
+  return "JASA";
+}
+
 function getPengadaanTablesByJenis(jenis: "PERSEDIAAN" | "MODAL") {
   if (jenis === "PERSEDIAAN") {
     return { headerTable: "trhpenerimaan_brg", detailTable: "trdpenerimaan_brg" };
@@ -321,14 +334,20 @@ export const pengajuanService = {
 
   /**
    * Generate nomor kuitansi otomatis
-   * Spesifikasi: [no_urut]/[kd_unit]/KWT/[tahun]
-   * Contoh: 003681/1.02.5.02.0.00.02.00/KWT/2026
+   * Spesifikasi:
+   * - Belanja Persediaan & Modal: [no_urut]/[kd_unit]/PENGADAAN/[tahun]
+   * - Belanja Non Persediaan/Modal: [no_urut]/[kd_unit]/JASA/[tahun]
+   * - Transaksi MULTI: [no_urut]/[kd_unit]/MULTI/[tahun]
    */
   async getNextKwitansiNumber(
     tahunAnggaran: number,
     kd_unit?: string | null,
     kd_skpd?: string | null,
-    db: Prisma.TransactionClient | typeof prisma = prisma
+    db: Prisma.TransactionClient | typeof prisma = prisma,
+    options?: {
+      jns_beban?: string | null;
+      kd_rek6?: string | null;
+    }
   ): Promise<string> {
     let kodeUnit = (kd_unit || kd_skpd || "").trim();
 
@@ -339,6 +358,11 @@ export const pengajuanService = {
       kodeUnit = "0.00.0.00.0.00.00.00";
     }
 
+    const kategori = getKwitansiNumberCategory({
+      jns_beban: options?.jns_beban,
+      kd_rek6: options?.kd_rek6,
+    });
+
     const rows = await db.tblKwitansi.findMany({
       where: {
         tahunAnggaran,
@@ -347,6 +371,7 @@ export const pengajuanService = {
           : kd_skpd
             ? { kd_skpd }
             : {}),
+        nomor: { contains: `/${kategori}/` },
       },
       select: { nomor: true },
     });
@@ -354,7 +379,7 @@ export const pengajuanService = {
     let maxSeq = rows.length;
     for (const r of rows) {
       const parts = r.nomor.split("/");
-      // Format baru: [no_urut]/[kd_unit]/KWT/[tahun]
+      // Format baru: [no_urut]/[kd_unit]/[PENGADAAN|JASA|MULTI]/[tahun]
       if (parts.length >= 2 && /^\d+$/.test(parts[0])) {
         const num = parseInt(parts[0], 10);
         if (!isNaN(num) && num > maxSeq) {
@@ -370,12 +395,12 @@ export const pengajuanService = {
     }
 
     let seq = maxSeq + 1;
-    let candidate = `${String(seq).padStart(6, "0")}/${kodeUnit}/KWT/${tahunAnggaran}`;
+    let candidate = `${String(seq).padStart(6, "0")}/${kodeUnit}/${kategori}/${tahunAnggaran}`;
 
     // Pastikan tidak bentrok dengan nomor yang sudah ada di database
     while (await db.tblKwitansi.findUnique({ where: { nomor: candidate }, select: { id: true } })) {
       seq++;
-      candidate = `${String(seq).padStart(6, "0")}/${kodeUnit}/KWT/${tahunAnggaran}`;
+      candidate = `${String(seq).padStart(6, "0")}/${kodeUnit}/${kategori}/${tahunAnggaran}`;
     }
 
     return candidate;
@@ -516,13 +541,17 @@ export const pengajuanService = {
     }
 
     const targetKodeUnit = kd_unit || kd_skpd;
-    const lockKey = `kwitansi_num_${input.tahunAnggaran}_${targetKodeUnit}`;
+    const kategoriNomor = getKwitansiNumberCategory({
+      jns_beban: input.jns_beban,
+      kd_rek6: input.kd_rek6,
+    });
+    const lockKey = `kwitansi_num_${input.tahunAnggaran}_${targetKodeUnit}_${kategoriNomor}`;
     const maxRetries = 5;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         const created = await prisma.$transaction(async (tx) => {
-          // Kunci transaksi per tahun & unit di level PostgreSQL agar request bersamaan mengantre secara berurutan
+          // Kunci transaksi per tahun, unit & kategori di level PostgreSQL agar request bersamaan mengantre secara berurutan
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
           let nomor = input.nomor?.trim() || "";
@@ -539,7 +568,8 @@ export const pengajuanService = {
                 input.tahunAnggaran,
                 targetKodeUnit,
                 kd_skpd,
-                tx
+                tx,
+                { jns_beban: input.jns_beban, kd_rek6: input.kd_rek6 }
               );
             }
           } else {
@@ -547,7 +577,8 @@ export const pengajuanService = {
               input.tahunAnggaran,
               targetKodeUnit,
               kd_skpd,
-              tx
+              tx,
+              { jns_beban: input.jns_beban, kd_rek6: input.kd_rek6 }
             );
           }
 

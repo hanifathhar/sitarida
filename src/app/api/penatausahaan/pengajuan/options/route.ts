@@ -100,10 +100,14 @@ export async function GET(req: NextRequest) {
 
     if (type === "next-nomor") {
       const kd_unit = searchParams.get("kd_unit") || undefined;
+      const jns_beban = searchParams.get("jns_beban") || undefined;
+      const kd_rek6 = searchParams.get("kd_rek6") || undefined;
       const nomor = await pengajuanService.getNextKwitansiNumber(
         tahunAnggaran,
         kd_unit || kd_skpd,
-        kd_skpd
+        kd_skpd,
+        undefined,
+        { jns_beban, kd_rek6 }
       );
       return NextResponse.json({ success: true, data: { nomor } });
     }
